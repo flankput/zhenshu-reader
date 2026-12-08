@@ -1,4 +1,4 @@
-import fixtureText from '../../artifacts/verification/pdf_fixture.html?raw';
+import fixtureText from '../test/fixtures/pdf-chapters.html?raw';
 import { describe, expect, it } from 'vitest';
 import { assemblePdfMarkdown, decodePdfImagePage, isPdfChapterHeading, pdfImageRef } from './pdf';
 import { splitChapters } from './chapters';

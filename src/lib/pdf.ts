@@ -59,8 +59,8 @@ export async function extractPdfBook(data: ArrayBuffer, fileName: string, bookId
   checkAbort();
   if (data.byteLength > MAX_PDF_BYTES) throw new Error('PDF 超过 100 MiB 上限，请先拆分文件。');
   const pdfjs = await import('pdfjs-dist');
-  const { default: PdfWorker } = await import('pdfjs-dist/build/pdf.worker.min.mjs?worker');
-  const worker = new PdfWorker();
+  const { default: pdfWorkerUrl } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+  const worker = new Worker(pdfWorkerUrl, { type: 'module' });
   pdfjs.GlobalWorkerOptions.workerPort = worker;
   let task: ReturnType<typeof pdfjs.getDocument> | undefined;
   try {
