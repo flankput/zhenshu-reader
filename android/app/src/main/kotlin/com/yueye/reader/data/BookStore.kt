@@ -4,6 +4,7 @@ import android.content.Context
 import com.yueye.reader.core.Block
 import com.yueye.reader.core.BookParser
 import com.yueye.reader.core.Chapter
+import com.yueye.reader.core.ParsedBook
 import com.yueye.reader.core.PdfImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -12,6 +13,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -22,7 +24,8 @@ data class Book(
     val chapters: List<Chapter>, val blocks: List<Block>, val images: Set<String>,
     val cover: String?, val missingImages: List<String>, val bytes: Long,
     val createdAt: Long, val lastReadAt: Long, val chapterIndex: Int,
-    val percent: Float, val anchor: String, val scroll: Int, val offset: Int = 0
+    val percent: Float, val anchor: String, val scroll: Int, val offset: Int = 0,
+    val parserVersion: Int = 1
 ) {
     val dir: File get() = File(File(BookStore.root, id), "source.txt").let { it.parentFile!! }
     val chapter: Chapter get() = chapters[chapterIndex.coerceIn(0, chapters.lastIndex)]
@@ -52,14 +55,35 @@ class BookRepository(private val context: Context) {
                 val blocks = meta.getJSONArray("blocks").let { a -> (0 until a.length()).map { val b = a.getJSONObject(it); Block(b.getInt("index"), b.getInt("chapter"), b.getLong("start"), b.getLong("end"), com.yueye.reader.core.BlockKind.valueOf(b.getString("kind")), b.optString("imagePath").takeIf { it.isNotBlank() }, b.optString("imageAlt").takeIf { it.isNotBlank() }) } }
                 val images = meta.getJSONArray("images").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
                 val progress = JSONObject(meta.optJSONObject("progress")?.toString() ?: "{}")
-                Book(folder.name, meta.getString("title"), meta.getString("format"), meta.getString("sourceName"), chapters, blocks, images, meta.optString("cover").takeIf { it.isNotBlank() }, meta.getJSONArray("missingImages").let { a -> (0 until a.length()).map { a.getString(it) } }, meta.getLong("bytes"), meta.getLong("createdAt"), progress.optLong("updatedAt"), progress.optInt("chapterIndex"), progress.optDouble("percent").toFloat(), progress.optString("anchor"), progress.optInt("scroll"), progress.optInt("offset"))
+                Book(folder.name, meta.getString("title"), meta.getString("format"), meta.getString("sourceName"), chapters, blocks, images, meta.optString("cover").takeIf { it.isNotBlank() }, meta.getJSONArray("missingImages").let { a -> (0 until a.length()).map { a.getString(it) } }, meta.getLong("bytes"), meta.getLong("createdAt"), progress.optLong("updatedAt"), progress.optInt("chapterIndex"), progress.optDouble("percent").toFloat(), progress.optString("anchor"), progress.optInt("scroll"), progress.optInt("offset"), meta.optInt("parserVersion", 1))
             }.getOrNull()
         }?.sortedByDescending { it.lastReadAt } ?: emptyList()
     }
 
     suspend fun books(): List<Book> = withContext(io) { booksBlocking() }
 
-    suspend fun book(id: String): Book? = withContext(io) { booksBlocking().firstOrNull { it.id == id } }
+    suspend fun book(id: String): Book? = withContext(io) {
+        synchronized(this) {
+            val book = booksBlocking().firstOrNull { it.id == id } ?: return@synchronized null
+            if (book.parserVersion >= BookParser.INDEX_VERSION || (book.format != "MARKDOWN" && book.format != "PDF")) {
+                return@synchronized book
+            }
+            val index = try {
+                BookParser.reindexMarkdown(book.source(), book.title)
+            } catch (_: IOException) {
+                return@synchronized book
+            }
+            val file = File(book.dir, "meta.json")
+            val meta = JSONObject(file.readText())
+            writeIndex(meta, index)
+            try {
+                atomicJson(file, meta)
+            } catch (_: IOException) {
+                // Use the repaired index for this session and retry on the next open.
+            }
+            book.copy(chapters = index.chapters, blocks = index.blocks, parserVersion = BookParser.INDEX_VERSION)
+        }
+    }
     suspend fun chapters(id: String) = book(id)?.chapters.orEmpty()
     suspend fun text(book: Book, block: Block): String = withContext(io) { BookParser.readBlock(book.source(), block) }
 
@@ -80,7 +104,7 @@ class BookRepository(private val context: Context) {
         synchronized(this) { book.dir.parentFile?.deleteRecursively() }
     }
 
-    suspend fun commit(staging: File, parsed: com.yueye.reader.core.ParsedBook, title: String, format: String, sourceName: String, progress: JSONObject? = null, bodyName: String? = null): Book = withContext(io) {
+    suspend fun commit(staging: File, parsed: ParsedBook, title: String, format: String, sourceName: String, progress: JSONObject? = null, bodyName: String? = null): Book = withContext(io) {
         synchronized(this) {
             val id = UUID.randomUUID().toString()
             val folder = File(BookStore.root, id)
@@ -94,13 +118,10 @@ class BookRepository(private val context: Context) {
             val missing = candidates.filter { !File(folder, it).isFile }
             val cover = listOf("cover.jpg", "cover.png", "cover.jpeg", "cover.webp").firstOrNull { File(folder, it).isFile } ?: candidates.firstOrNull { File(folder, it).isFile }
             val bytes = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-            val chapterArray = JSONArray()
-            parsed.chapters.forEach { c -> chapterArray.put(JSONObject().put("index", c.index).put("title", c.title).put("start", c.start).put("end", c.end).put("blockStart", c.blockStart).put("blockEnd", c.blockEnd)) }
-            val blockArray = JSONArray()
-            parsed.blocks.forEach { b -> blockArray.put(JSONObject().put("index", b.index).put("chapter", b.chapter).put("start", b.start).put("end", b.end).put("kind", b.kind.name).put("imagePath", b.imagePath ?: "").put("imageAlt", b.imageAlt ?: "")) }
             val missingArray = JSONArray(missing)
             val imageArray = JSONArray(candidates)
-            val meta = JSONObject().put("title", title).put("format", format).put("sourceName", sourceName).put("chapters", chapterArray).put("blocks", blockArray).put("images", imageArray).put("missingImages", missingArray).put("cover", cover ?: "").put("bytes", bytes).put("createdAt", System.currentTimeMillis()).put("parserVersion", 1).put("progress", progress ?: JSONObject())
+            val meta = JSONObject().put("title", title).put("format", format).put("sourceName", sourceName).put("images", imageArray).put("missingImages", missingArray).put("cover", cover ?: "").put("bytes", bytes).put("createdAt", System.currentTimeMillis()).put("progress", progress ?: JSONObject())
+            writeIndex(meta, parsed)
             atomicJson(File(folder, "meta.json"), meta)
             booksBlocking().first { it.id == id }
             } catch (failure: Throwable) {
@@ -108,6 +129,22 @@ class BookRepository(private val context: Context) {
                 throw failure
             }
         }
+    }
+
+    private fun writeIndex(meta: JSONObject, index: ParsedBook) {
+        val chapters = JSONArray()
+        index.chapters.forEach { chapter ->
+            chapters.put(JSONObject().put("index", chapter.index).put("title", chapter.title)
+                .put("start", chapter.start).put("end", chapter.end)
+                .put("blockStart", chapter.blockStart).put("blockEnd", chapter.blockEnd))
+        }
+        val blocks = JSONArray()
+        index.blocks.forEach { block ->
+            blocks.put(JSONObject().put("index", block.index).put("chapter", block.chapter)
+                .put("start", block.start).put("end", block.end).put("kind", block.kind.name)
+                .put("imagePath", block.imagePath.orEmpty()).put("imageAlt", block.imageAlt.orEmpty()))
+        }
+        meta.put("chapters", chapters).put("blocks", blocks).put("parserVersion", BookParser.INDEX_VERSION)
     }
 
     private fun atomicJson(file: File, value: JSONObject) {

@@ -43,6 +43,21 @@ class BookParserTest {
         assertEquals("images/a%20b.jpg", BookParser.normalizeRelativeImage("images/a%20b.jpg"))
     }
 
+    @Test fun `markdown body after headings and images reads its own complete source range`() {
+        val content = "序言\n\n## 第一章 开始\n第一段。\n![远山](images/hill.jpg)\n图片后的段落。\n\n## 第二章 转折\n最后一段。"
+        val parsed = BookParser.parse(content.byteInputStream(), "illustrated.md", "图文", temp.root)
+        val source = File(temp.root, "source.txt")
+        val paragraphs = parsed.blocks.filter { it.kind == BlockKind.PARAGRAPH }
+        assertEquals(listOf("序言", "第一段。", "图片后的段落。", "最后一段。"),
+            paragraphs.map { BookParser.readBlock(source, it) })
+        assertTrue(parsed.blocks.zipWithNext().all { (previous, next) -> previous.end <= next.start })
+        val bytesBeforeRepair = source.readBytes()
+        val repaired = BookParser.reindexMarkdown(source, "图文")
+        assertEquals(parsed.chapters, repaired.chapters)
+        assertEquals(parsed.blocks, repaired.blocks)
+        assertArrayEquals(bytesBeforeRepair, source.readBytes())
+    }
+
     @Test fun `long unheaded paragraph reads all characters including surrogate pairs`() {
         val body = "长".repeat(30_000) + "😀结束"
         val file = File(temp.root, "long.txt").apply { writeText(body) }

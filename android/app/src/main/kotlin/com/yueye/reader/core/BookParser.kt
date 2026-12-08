@@ -51,6 +51,7 @@ object BookParser {
     }
 
     const val MAX_BODY_BYTES = 12L * 1024 * 1024
+    const val INDEX_VERSION = 2
     private class LimitedInput(private val input: InputStream) : InputStream() {
         var total = 0L
         override fun read(): Int { val b = input.read(); if (b >= 0) { total++; check(total <= MAX_BODY_BYTES) { "正文超过 12 MiB 单文件限制" } }; return b }
@@ -108,13 +109,20 @@ object BookParser {
         if (normalized.length() <= 2L) throw IllegalArgumentException("正文为空，未导入")
         val source = File(destination, "source.txt")
         Files.move(normalized.toPath(), source.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        val markdown = sourceName.endsWith(".md", true) || sourceName.endsWith(".markdown", true)
+        return index(source, title.ifBlank { sourceName.substringBeforeLast('.') }, markdown, charset.name())
+    }
+
+    internal fun reindexMarkdown(source: File, title: String): ParsedBook =
+        index(source, title, markdown = true, charset = Charsets.UTF_16LE.name())
+
+    private fun index(source: File, title: String, markdown: Boolean, charset: String): ParsedBook {
         val chapters = mutableListOf<Chapter>()
         val blocks = mutableListOf<Block>()
         val images = linkedSetOf<String>()
-        val markdown = sourceName.endsWith(".md", true) || sourceName.endsWith(".markdown", true)
         var position = 0L
         var currentStart = 0L
-        var currentTitle = title.ifBlank { sourceName.substringBeforeLast('.') }
+        var currentTitle = title
         var blockStart = 0
         var pendingText = StringBuilder()
         var pendingKind = BlockKind.PARAGRAPH
@@ -135,6 +143,8 @@ object BookParser {
             pendingText.delete(0, split)
             pendingAt += split
             if (pendingText.isNotBlank()) flushText()
+            // The next Markdown block may follow a separate heading, image or rule.
+            else if (markdown) pendingText.setLength(0)
         }
         fun endChapter(end: Long) {
             flushText()
@@ -188,7 +198,7 @@ object BookParser {
                 chapters += first.copy(title = currentTitle, end = position, blockEnd = blocks.size)
             }
         }
-        return ParsedBook(chapters, blocks, images, charset.name())
+        return ParsedBook(chapters, blocks, images, charset)
     }
 
     fun normalizeRelativeImage(raw: String): String? {
