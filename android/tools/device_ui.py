@@ -20,7 +20,10 @@ REMOTE_XML = "/sdcard/window_dump.xml"
 
 
 def adb(serial: str, *args: str, binary: bool = False):
-    return subprocess.run([ADB, "-s", serial, *args], check=True, capture_output=subprocess.PIPE, text=not binary).stdout
+    options = {"text": not binary, "capture_output": True, "check": True, "timeout": 45}
+    if not binary:
+        options.update({"encoding": "utf-8", "errors": "replace"})
+    return subprocess.run([ADB, "-s", serial, *args], **options).stdout
 
 
 def dump(serial: str) -> tuple[str, list[dict]]:

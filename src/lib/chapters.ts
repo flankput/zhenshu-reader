@@ -1,10 +1,10 @@
-import type { Chapter, ChapterProgress } from '../types';
+import type { BookFormat, Chapter, ChapterProgress } from '../types';
 
 const headingPattern = /^\s*(#{1,2})\s+(.+?)\s*#*\s*$/;
 const textHeadingPattern = /^\s*(第\s*[0-9零〇一二三四五六七八九十百千万两]+\s*[章回](?:\s+.*)?|第\s*[0-9零〇一二三四五六七八九十百千万两]+\s*卷(?:\s+.*)?|卷\s*[0-9零〇一二三四五六七八九十百千万两]+(?:\s+.*)?)\s*$/;
 
 /** Split whole novels into a chapter index; fenced Markdown headings are body text. */
-export function splitChapters(content: string, format: 'txt' | 'md' = 'md'): Chapter[] {
+export function splitChapters(content: string, format: BookFormat = 'md'): Chapter[] {
   if (!content.trim()) return [];
   const lines = content.replace(/\r\n?/g, '\n').split('\n');
   const starts: { line: number; title: string }[] = [];
@@ -15,8 +15,8 @@ export function splitChapters(content: string, format: 'txt' | 'md' = 'md'): Cha
       if (/^\s*```/.test(line)) fenced = false;
       continue;
     }
-    if (format === 'md' && /^\s*```/.test(line)) { fenced = true; continue; }
-    const md = format === 'md' ? headingPattern.exec(line) : null;
+    if (format !== 'txt' && /^\s*```/.test(line)) { fenced = true; continue; }
+    const md = format !== 'txt' ? headingPattern.exec(line) : null;
     if (md) starts.push({ line: i, title: md[2].trim() });
     else if (format === 'txt' && textHeadingPattern.test(line)) starts.push({ line: i, title: line.trim() });
   }

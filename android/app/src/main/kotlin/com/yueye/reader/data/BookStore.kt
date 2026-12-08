@@ -4,7 +4,10 @@ import android.content.Context
 import com.yueye.reader.core.Block
 import com.yueye.reader.core.BookParser
 import com.yueye.reader.core.Chapter
+import com.yueye.reader.core.PdfImporter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -64,7 +67,7 @@ class BookRepository(private val context: Context) {
         synchronized(this) {
             val folder = File(BookStore.root, bookId)
             val file = File(folder, "meta.json")
-            if (!file.exists()) return@withContext
+            check(file.isFile) { "书籍元数据不存在，无法保存阅读进度" }
             val meta = JSONObject(file.readText())
             val p = JSONObject().put("chapterIndex", chapterIndex).put("percent", percent).put("anchor", anchor.take(120)).put("scroll", scroll).put("offset", offset.coerceAtLeast(0)).put("updatedAt", System.currentTimeMillis())
             meta.put("progress", p)
@@ -121,16 +124,47 @@ class BookRepository(private val context: Context) {
     }
 }
 
+internal fun importFormat(name: String): String? = when {
+    name.endsWith(".pdf", true) -> "PDF"
+    name.endsWith(".md", true) || name.endsWith(".markdown", true) -> "MARKDOWN"
+    name.endsWith(".txt", true) -> "TXT"
+    else -> null
+}
+
 class ImportRepository(private val context: Context, private val repository: BookRepository) {
-    suspend fun importSingle(uri: android.net.Uri): Book = withContext(Dispatchers.IO) {
+    suspend fun importSingle(uri: android.net.Uri, beforeCommit: suspend () -> Unit = {}): Book = withContext(Dispatchers.IO) {
         runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         val name = queryName(uri)
-        require(name.endsWith(".txt", true) || name.endsWith(".md", true) || name.endsWith(".markdown", true)) { "仅支持 TXT / Markdown 文件" }
+        val format = importFormat(name) ?: error("仅支持 TXT / Markdown / PDF 文件")
         val staging = File(context.cacheDir, "imports/${UUID.randomUUID()}")
         staging.mkdirs()
         try {
-            val parsed = context.contentResolver.openInputStream(uri)?.use { input -> BookParser.parse(input, name, name.substringBeforeLast('.'), staging) } ?: error("无法读取所选文件")
-            repository.commit(staging, parsed, name.substringBeforeLast('.'), if (name.endsWith(".md", true) || name.endsWith(".markdown", true)) "MARKDOWN" else "TXT", name)
+            val title = name.substringBeforeLast('.')
+            val parsed = if (format == "PDF") {
+                val pdf = File(staging, "input.pdf")
+                var bytes = 0L
+                val buffer = ByteArray(64 * 1024)
+                (context.contentResolver.openInputStream(uri) ?: error("无法读取所选文件")).use { input ->
+                    pdf.outputStream().use { output ->
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            bytes += count
+                            require(bytes <= PdfImporter.MAX_INPUT_BYTES) { "PDF 文件超过 100 MiB 限制" }
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+                val importContext = coroutineContext
+                PdfImporter.import(context, pdf, title, staging, isCancelled = { !importContext.isActive })
+                    .also { pdf.delete() }
+            } else {
+                context.contentResolver.openInputStream(uri)?.use { input -> BookParser.parse(input, name, title, staging) } ?: error("无法读取所选文件")
+            }
+            beforeCommit()
+            coroutineContext.ensureActive()
+            repository.commit(staging, parsed, title, format, name)
         } catch (failure: Throwable) {
             withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { staging.deleteRecursively() }
             throw failure

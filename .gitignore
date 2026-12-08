@@ -38,3 +38,4 @@ coverage/
 .reader-selfcheck*/
 .playwright-mcp/
 /whitespace-check.txt
+android/.kotlin/

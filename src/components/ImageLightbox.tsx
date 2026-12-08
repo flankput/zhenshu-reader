@@ -1,10 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { resolveImagePath } from '../lib/markdown';
-import { getSampleImage } from '../data/sampleBooks';
+import { useResolvedImage } from '../lib/useResolvedImage';
 
 export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
-  const resolved = getSampleImage(src) ?? resolveImagePath(src);
+  const { src: resolved } = useResolvedImage(src);
   useEffect(() => {
     closeRef.current?.focus();
     const previousOverflow = document.body.style.overflow;
@@ -18,7 +17,7 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
       <button ref={closeRef} type="button" className="reader-lightbox-close" onClick={onClose} aria-label="关闭插图" data-testid="image-viewer-close">×</button>
       <figure>
         <img src={resolved} alt={alt} data-testid="image-viewer-image" />
-        <figcaption id="image-viewer-caption" data-testid="image-viewer-caption">{alt} · 合成示例插图</figcaption>
+        <figcaption id="image-viewer-caption" data-testid="image-viewer-caption">{src.startsWith('pdf-image://') ? alt : `${alt} · 合成示例插图`}</figcaption>
       </figure>
     </div>
   );

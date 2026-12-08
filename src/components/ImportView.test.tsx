@@ -26,7 +26,7 @@ describe('ImportView', () => {
   it('explains simulation and requires consent without leaking a login', () => {
     render(<ImportView {...props} />);
     expect(screen.getByTestId('prototype-badge')).toHaveTextContent('原型模拟，不连接真实 Drive');
-    expect(screen.getByTestId('drive-auth-screen')).toHaveTextContent('不会读取你的真实文件');
+    expect(screen.getByTestId('drive-auth-screen')).toHaveTextContent('本页为合成样例与交互模拟');
     fireEvent.click(screen.getByTestId('drive-auth-start'));
     act(() => vi.advanceTimersByTime(500));
     expect(screen.getByTestId('drive-account-card')).toBeInTheDocument();
@@ -94,7 +94,7 @@ describe('ImportView', () => {
     const onImported = vi.fn();
     render(<ImportView {...props} onImported={onImported} />);
     driveAuth(); allow();
-    expect(screen.getByTestId('drive-file-disabled-reason')).toHaveTextContent('首版仅支持 TXT / Markdown');
+    expect(screen.getByTestId('drive-file-disabled-reason')).toHaveTextContent('模拟 Drive 仅支持 TXT / Markdown');
     fireEvent.click(screen.getByRole('button', { name: '打开文件夹《小说》' }));
     expect(screen.getByTestId('drive-file-size-warning')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('drive-path-root'));

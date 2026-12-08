@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Book } from '../types';
+import { extractPdfBook } from '../lib/pdf';
 import { Cover } from './Cover';
 import { Dialog, Icon } from './AppShell';
 
@@ -56,9 +57,34 @@ export function ImportView({ onImported, onOpenBook, onBackToLibrary, offline, s
   const [notice, setNotice] = useState('');
   const notifiedTasksRef = useRef(new Set<string>());
   const timerRef = useRef<number | null>(null);
+  const pdfAbortRef = useRef<AbortController | null>(null);
+  const [pdfStatus, setPdfStatus] = useState('');
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfSettling, setPdfSettling] = useState(false);
+  const [pdfError, setPdfError] = useState(false);
 
-  useEffect(() => () => { if (timerRef.current) window.clearInterval(timerRef.current); }, []);
+  useEffect(() => () => { if (timerRef.current) window.clearInterval(timerRef.current); pdfAbortRef.current?.abort(); }, []);
 
+  const importPdf = async (file: File) => {
+    if (pdfSettling) return;
+    pdfAbortRef.current?.abort();
+    const controller = new AbortController(); pdfAbortRef.current = controller;
+    setPdfBusy(true); setPdfSettling(false); setPdfError(false); setPdfStatus(`正在读取 ${file.name}…`);
+    const id = `pdf-${crypto.randomUUID()}`;
+    try {
+      if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') throw new Error('请选择 PDF 文件');
+      const extracted = await extractPdfBook(await file.arrayBuffer(), file.name, id, (done, total) => { if (!controller.signal.aborted) setPdfStatus(`正在解析第 ${done} / ${total} 页…`); }, controller.signal);
+      if (controller.signal.aborted) return;
+      const book: Book = { ...extracted, id, source: 'drive', sourceId: id, addedAt: Date.now(), progress: 0, status: 'saved', description: '从本地 PDF 导入，正文与图片保存在此浏览器。' };
+      onImportedRef.current([book]); setPdfStatus(`导入完成：${book.title}`);
+    } catch (error) {
+      if (!controller.signal.aborted) { setPdfError(true); setPdfStatus(error instanceof Error ? error.message : 'PDF 导入失败，请重试'); }
+    } finally {
+      if (pdfAbortRef.current === controller) pdfAbortRef.current = null;
+      setPdfBusy(false); setPdfSettling(false);
+      if (controller.signal.aborted) setPdfStatus('已取消 PDF 导入，本地资源已清理');
+    }
+  };
   useEffect(() => {
     if (step !== 'progress') return;
     timerRef.current = window.setTimeout(() => {
@@ -144,12 +170,12 @@ export function ImportView({ onImported, onOpenBook, onBackToLibrary, offline, s
 
   if (offline && step !== 'progress') return <main className="page" aria-label="导入书籍" data-testid="import-screen">{header}{badge}<div className="state-card error-card" role="alert" data-testid="drive-offline-error"><span className="state-icon"><Icon name="warning" size={28} /></span><h2>离线时无法选择 Drive 文件</h2><p>真实产品需要联网浏览 Drive。已保存的书仍可从书库离线阅读。</p><button className="button primary" onClick={onBackToLibrary}>返回书库</button></div></main>;
 
-  if (step === 'intro' || step === 'denied' || step === 'auth-error' || step === 'auth-loading') return <main className="page import-page" aria-label="导入书籍" data-testid="import-screen">{header}{badge}<section className="auth-hero" data-testid="drive-auth-screen"><div className="drive-symbol" aria-hidden="true"><Icon name="folder" size={38} /></div><h2 data-testid="drive-auth-title">从 Google Drive 选书</h2><p className="auth-lead" data-testid="drive-auth-description">选择一个 TXT / Markdown 文件，或整个小说文件夹。导入后整本保存在本机，图片按相对路径关联。</p><div className="permission-list"><div><Icon name="file" /><span><strong>读取你选择的文件</strong><small>本原型不会读取你的真实文件，仅展示合成样例</small></span></div><div><Icon name="import" /><span><strong>保存到本机</strong><small>离线可读，不负责跨设备同步</small></span></div><div><Icon name="eye" /><span><strong>不连接真实 Google</strong><small>本页为合成样例与交互模拟</small></span></div></div></section>
+  if (step === 'intro' || step === 'denied' || step === 'auth-error' || step === 'auth-loading') return <main className="page import-page" aria-label="导入书籍" data-testid="import-screen">{header}{badge}<section className="auth-hero" data-testid="drive-auth-screen"><div className="drive-symbol" aria-hidden="true"><Icon name="folder" size={38} /></div><h2 data-testid="drive-auth-title">从 Google Drive 选书</h2><p className="auth-lead" data-testid="drive-auth-description">选择一个 TXT / Markdown 文件，或整个小说文件夹。导入后整本保存在本机，图片按相对路径关联。</p><section className="local-pdf-panel" aria-label="本地 PDF 导入"><h3>打开本地 PDF</h3><p>直接读取你选择的 PDF，不连接 Drive。文字型 PDF 提取正文和嵌入图片；无文字层的扫描件不进行 OCR。书籍图片存入 IndexedDB。</p><label className="button primary pdf-file-button">选择 PDF 文件<input type="file" accept=".pdf,application/pdf" aria-label="选择本地 PDF 文件" disabled={step === 'auth-loading' || pdfBusy || pdfSettling} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importPdf(file); }} /></label>{pdfStatus && <div className={`inline-alert ${pdfError ? 'error' : ''}`} role={pdfError ? 'alert' : 'status'} data-testid="pdf-import-status"><span>{pdfStatus}</span>{pdfBusy && !pdfSettling && <button type="button" className="text-button" data-testid="pdf-import-cancel" onClick={() => { pdfAbortRef.current?.abort(); setPdfSettling(true); setPdfStatus('正在取消并清理 PDF 资源…'); }}>取消</button>}</div>}</section><div className="permission-list"><div><Icon name="file" /><span><strong>读取你选择的文件</strong><small>本地 PDF 会读取你选择的文件，Drive 仍为合成样例</small></span></div><div><Icon name="import" /><span><strong>保存到本机</strong><small>离线可读，不负责跨设备同步</small></span></div><div><Icon name="eye" /><span><strong>不连接真实 Google</strong><small>本页为合成样例与交互模拟</small></span></div></div></section>
     {step === 'denied' && <div className="inline-alert" role="alert" data-testid="drive-auth-denied"><Icon name="info" /><span>未授权，仍可浏览样例书籍。没有写入模拟登录状态。</span></div>}
     {step === 'auth-error' && <div className="inline-alert error" role="alert" data-testid="drive-auth-error"><Icon name="warning" /><span>模拟授权失败：网络异常（演示）。没有连接真实 Google，可重试或返回书库。</span></div>}
     {step === 'denied' && <button className="button secondary full" data-testid="drive-deny-browse" onClick={() => { setStep('browser'); setNotice('浏览模式：未授权写入模拟登录状态，只能查看样例。'); }}>仅浏览样例</button>}
     {step === 'auth-loading' && <p className="loading-copy" role="status" data-testid="drive-auth-loading">正在准备模拟授权…</p>}
-    <div className="auth-actions"><button className="button primary" data-testid="drive-auth-start" disabled={step === 'auth-loading'} onClick={startAuth}>{step === 'auth-loading' ? '正在准备…' : step === 'auth-error' ? '重试模拟授权' : '模拟授权'}</button>{step === 'auth-error' && <button className="button secondary" data-testid="drive-auth-retry" onClick={startAuth}>重新尝试</button>}<button className="button secondary" data-testid="drive-auth-cancel" onClick={onBackToLibrary}>暂不连接</button></div><p className="microcopy centered">正式版将使用应用内 OAuth 与自建文件选择器，需你创建 Google Cloud 客户端。</p></main>;
+    <div className="auth-actions"><button className="button primary" data-testid="drive-auth-start" disabled={step === 'auth-loading' || pdfBusy || pdfSettling} onClick={startAuth}>{step === 'auth-loading' ? '正在准备…' : step === 'auth-error' ? '重试模拟授权' : '模拟授权'}</button>{step === 'auth-error' && <button className="button secondary" data-testid="drive-auth-retry" onClick={startAuth}>重新尝试</button>}<button className="button secondary" data-testid="drive-auth-cancel" onClick={onBackToLibrary}>暂不连接</button></div><p className="microcopy centered">正式版将使用应用内 OAuth 与自建文件选择器，需你创建 Google Cloud 客户端。</p></main>;
 
   if (step === 'account') return <main className="page import-page" aria-label="导入书籍" data-testid="import-screen">{header}{badge}<section className="account-card" data-testid="drive-account-card"><span className="avatar large" aria-hidden="true">样</span><h2>确认模拟账号</h2><p className="account-email" data-testid="drive-account-email">reader.prototype@example.com</p><p>这是合成账号，不是你的 Google 账号。</p><ul className="permission-list" data-testid="drive-permission-list"><li>读取你主动选择的 TXT / Markdown 文件</li><li>下载并保存书籍、封面与相对图片路径</li><li>不访问其他 Drive 内容，不做云同步</li></ul><p className="capability-note" data-testid="drive-permission-note">允许只会在本原型中记录模拟登录状态，不会弹出真实系统授权，也不会发起网络请求。</p></section><div className="auth-actions"><button className="button primary" data-testid="drive-allow" onClick={() => { setLoggedIn(true); setStep('browser'); }}>允许模拟授权</button><button className="button secondary" data-testid="drive-deny" onClick={() => setStep('denied')}>拒绝</button></div></main>;
 
@@ -162,7 +188,7 @@ export function ImportView({ onImported, onOpenBook, onBackToLibrary, offline, s
         const isSelected = selected.some(item => item.id === file.id);
         const unsupported = file.type === 'pdf';
         const selectable = file.type === 'folder' || file.type === 'txt' || file.type === 'md';
-        return <div className={`file-row ${isSelected ? 'selected' : ''} ${unsupported ? 'disabled' : ''}`} role="listitem" key={file.id} data-testid={`drive-file-row-${file.id}`}><button className="file-open" aria-label={file.type === 'folder' ? `打开文件夹《${file.name}》` : file.type === 'pdf' ? `${file.name}，不支持` : `选择《${file.name}》`} onClick={() => file.type === 'folder' ? setFolderId(file.id) : file.type === 'empty' ? setFolderId(file.id) : toggleSelected(file)} disabled={unsupported}><span className={`file-icon ${file.type}`}><Icon name={file.type === 'folder' || file.type === 'empty' ? 'folder' : file.type === 'image' ? 'image' : 'file'} size={22} /></span><span className="file-info"><strong>{file.name}</strong><small data-testid="drive-file-meta">{file.type === 'folder' ? `${file.size}` : file.type === 'pdf' ? 'ZIP 压缩包' : file.type === 'image' ? '图片' : `${file.type.toUpperCase()} · ${file.size}`}</small>{unsupported && <small className="disabled-reason" data-testid="drive-file-disabled-reason">首版仅支持 TXT / Markdown</small>}{file.size?.includes('2.4') && <small className="size-warning" data-testid="drive-file-size-warning">体积较大：原型仅演示，不验证真实性能</small>}</span></button><label className={`check-control ${selectable ? '' : 'hidden'}`}><input type="checkbox" checked={isSelected} onChange={() => toggleSelected(file)} disabled={!selectable} aria-label={`选择《${file.name}》`} data-testid="drive-file-checkbox" /><span aria-hidden="true"><Icon name="check" size={16} /></span></label></div>;
+        return <div className={`file-row ${isSelected ? 'selected' : ''} ${unsupported ? 'disabled' : ''}`} role="listitem" key={file.id} data-testid={`drive-file-row-${file.id}`}><button className="file-open" aria-label={file.type === 'folder' ? `打开文件夹《${file.name}》` : file.type === 'pdf' ? `${file.name}，不支持` : `选择《${file.name}》`} onClick={() => file.type === 'folder' ? setFolderId(file.id) : file.type === 'empty' ? setFolderId(file.id) : toggleSelected(file)} disabled={unsupported}><span className={`file-icon ${file.type}`}><Icon name={file.type === 'folder' || file.type === 'empty' ? 'folder' : file.type === 'image' ? 'image' : 'file'} size={22} /></span><span className="file-info"><strong>{file.name}</strong><small data-testid="drive-file-meta">{file.type === 'folder' ? `${file.size}` : file.type === 'pdf' ? 'ZIP 压缩包' : file.type === 'image' ? '图片' : `${file.type.toUpperCase()} · ${file.size}`}</small>{unsupported && <small className="disabled-reason" data-testid="drive-file-disabled-reason">模拟 Drive 仅支持 TXT / Markdown</small>}{file.size?.includes('2.4') && <small className="size-warning" data-testid="drive-file-size-warning">体积较大：原型仅演示，不验证真实性能</small>}</span></button><label className={`check-control ${selectable ? '' : 'hidden'}`}><input type="checkbox" checked={isSelected} onChange={() => toggleSelected(file)} disabled={!selectable} aria-label={`选择《${file.name}》`} data-testid="drive-file-checkbox" /><span aria-hidden="true"><Icon name="check" size={16} /></span></label></div>;
       })}</div>
       {currentFiles.length === 0 && <div className="empty-state compact-empty" data-testid={query ? 'drive-search-empty' : 'drive-folder-empty'}><Icon name={query ? 'search' : 'folder'} size={30} /><h2>{query ? '没有匹配的文件' : '这个文件夹是空的'}</h2><p>{query ? '换个关键词，或清除搜索查看全部。' : '返回上一级继续选择。'}</p><button className="button secondary" onClick={() => query ? setQuery('') : setFolderId(undefined)}>{query ? '清除搜索' : '返回上一级'}</button></div>}
       <div className="selection-summary"><div><strong data-testid="drive-selection-count">已选 {selectedBookCount} 本书{selectedImageCount > 0 ? ` · 文件夹将关联 ${selectedImageCount} 张图片` : ` · ${selected.length} 个文件`}</strong><small>{selected.length === 0 ? '支持 TXT / Markdown，也可选择整个文件夹' : '文件夹与文件会按来源去重'}</small></div><div className="selection-actions">{selected.length > 0 && <button className="text-button" data-testid="drive-clear-selection" onClick={() => setSelected([])}>清空</button>}<button className="button primary" data-testid="drive-import-confirm" disabled={selected.length === 0} onClick={() => startImport(selected)}>导入 {selectedBookCount || selected.length} 本书</button></div></div></main>;

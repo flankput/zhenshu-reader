@@ -27,37 +27,71 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.rememberAsyncImagePainter
 import com.yueye.reader.data.Book
 import com.yueye.reader.data.BookRepository
 import com.yueye.reader.data.ImportRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(books: List<Book>, repo: BookRepository, settings: ReaderSettings, onOpen: (String) -> Unit, onChanged: () -> Unit, importer: ImportRepository) {
+fun LibraryScreen(books: List<Book>, repo: BookRepository, settings: ReaderSettings, onOpen: (String) -> Unit, onChanged: () -> Unit, importer: ImportRepository, modeSettings: ReaderModeSettings) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var recentFirst by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<Book?>(null) }
     var importing by remember { mutableStateOf(false) }
+    var fileImportJob by remember { mutableStateOf<Job?>(null) }
+    var canCancelFile by remember { mutableStateOf(false) }
+    var cancellingFile by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<Book?>(null) }
     val scope = rememberCoroutineScope()
     val colors = colorsFor(settings.theme)
     val filtered = books.filter { it.title.contains(query, true) }.let { if (recentFirst) it else it.sortedBy { it.title } }
+    val cancelFile: () -> Unit = {
+        if (canCancelFile) {
+            canCancelFile = false
+            cancellingFile = true
+            fileImportJob?.cancel()
+        }
+    }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null && !importing) {
             importing = true
-            message = runCatching { importer.importSingle(uri); null }.getOrElse { it.message ?: "导入失败" }
-            importing = false; onChanged()
+            canCancelFile = true
+            message = null
+            fileImportJob = scope.launch {
+                try {
+                    importer.importSingle(uri) {
+                        withContext(Dispatchers.Main) { canCancelFile = false }
+                    }
+                    onChanged()
+                } catch (cancelled: CancellationException) {
+                    message = "已取消导入，书籍未保存"
+                    throw cancelled
+                } catch (_: Exception) {
+                    message = "导入失败，书籍未保存"
+                } finally {
+                    fileImportJob = null
+                    canCancelFile = false
+                    cancellingFile = false
+                    importing = false
+                }
+            }
         }
     }
     val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             importing = true
-            message = runCatching { importer.importZip(uri); null }.getOrElse { it.message ?: "导入失败" }
+            val book = runCatching { importer.importZip(uri) }.getOrNull()
+            message = if (book != null) null else "导入失败，书籍未保存"
             importing = false; onChanged()
         }
     }
@@ -101,12 +135,35 @@ fun LibraryScreen(books: List<Book>, repo: BookRepository, settings: ReaderSetti
                         items(filtered, key = { it.id }) { book -> BookItem(book, colors, onClick = { onOpen(book.id) }, onLongClick = { selected = book }) }
                     }
                 }
-                1 -> ImportScreen(colors, repo, importing, { importing = it }, { filePicker.launch(arrayOf("text/plain", "text/markdown", "text/*", "application/octet-stream")) }, { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }, onChanged)
-                2 -> SettingsScreen(settings, repo, books)
+                1 -> ImportScreen(
+                    colors, repo, importing, { importing = it },
+                    onFile = { filePicker.launch(arrayOf("text/*", "application/octet-stream")) },
+                    onPdf = { filePicker.launch(arrayOf("application/pdf")) },
+                    onZip = { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                    onChanged = onChanged
+                )
+                2 -> SettingsScreen(settings, repo, books, modeSettings)
             }
             message?.let { text -> Snackbar(modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp), action = { TextButton(onClick = { message = null }) { Text("知道了") } }) { Text(text) } }
-            if (importing) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) { Surface(shape = RoundedCornerShape(16.dp)) { Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(); Spacer(Modifier.height(12.dp)); Text("正在流式解析并保存到本机…") } } }
         }
+    }
+    if (importing) {
+        AlertDialog(
+            onDismissRequest = cancelFile,
+            properties = DialogProperties(dismissOnBackPress = canCancelFile, dismissOnClickOutside = false),
+            title = { Text(if (cancellingFile) "正在取消导入" else "正在导入") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(if (cancellingFile) "正在清理临时文件…" else "正在流式解析并保存到本机…")
+                }
+            },
+            confirmButton = {
+                if (canCancelFile || cancellingFile) {
+                    TextButton(onClick = cancelFile, enabled = canCancelFile) { Text("取消导入") }
+                }
+            }
+        )
     }
     selected?.let { book ->
         ModalBottomSheet(onDismissRequest = { selected = null }) {
@@ -172,20 +229,21 @@ private fun EmptyLibrary(onImport: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Default.LibraryBooks, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.primary)
         Text("书架还是空的", Modifier.padding(top = 16.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        Text("导入 TXT / Markdown，开始离线阅读", Modifier.padding(top = 8.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+        Text("导入 TXT / Markdown / PDF，开始离线阅读", Modifier.padding(top = 8.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
         Button(onClick = onImport, Modifier.padding(top = 20.dp)) { Text("导入第一本书") }
     }
 }
 
 @Composable
-fun ImportScreen(colors: ReaderColors, repo: BookRepository, importing: Boolean, setImporting: (Boolean) -> Unit, onFile: () -> Unit, onZip: () -> Unit, onChanged: () -> Unit) {
+fun ImportScreen(colors: ReaderColors, repo: BookRepository, importing: Boolean, setImporting: (Boolean) -> Unit, onFile: () -> Unit, onPdf: () -> Unit, onZip: () -> Unit, onChanged: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Text("导入", Modifier.padding(top = 20.dp, bottom = 8.dp), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = colors.text) }
         item { Surface(shape = RoundedCornerShape(14.dp), color = colors.surface) { Column(Modifier.padding(20.dp)) { Text("从本机导入", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.text); Text("使用系统文件选择器；原文与图片保存到应用私有空间，不申请全盘存储权限。", Modifier.padding(top = 8.dp), fontSize = 13.sp, color = colors.secondary) } } }
         item { ImportAction(Icons.Default.Description, "TXT / Markdown 单文件", "仅正文；相对路径图片请使用 ZIP 包", onFile, !importing) }
+        item { ImportAction(Icons.Default.PictureAsPdf, "PDF 文件", "逐页保留版面图片并提取文字，需本地处理", onPdf, !importing) }
         item { ImportAction(Icons.Default.FolderZip, "ZIP 图片包", "正文放 ZIP 根目录，images 保持相对路径", onZip, !importing) }
         item { DriveImportSection(repo, onChanged, importing, setImporting) }
-        item { Text("导入限制：正文/单文件不超过 12 MiB；ZIP 最多 5,000 项、解压后 512 MB；ZIP 根目录仅一个 TXT/Markdown 正文。导入后断网可读，缺失图片会明确标记。", fontSize = 12.sp, color = colors.secondary) }
+        item { Text("导入限制：TXT/Markdown 正文不超过 12 MiB；PDF 文件不超过 100 MiB、最多 600 页、提取正文不超过 12 MiB，每页保存为图片，扫描件无文字层时仅可查看页面图片；ZIP 最多 5,000 项、解压后 512 MB；ZIP 根目录仅一个 TXT/Markdown 正文。导入后断网可读，缺失图片会明确标记。", fontSize = 12.sp, color = colors.secondary) }
     }
 }
 
@@ -201,7 +259,7 @@ private fun ImportAction(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 }
 
 @Composable
-fun SettingsScreen(settings: ReaderSettings, repo: BookRepository, books: List<Book>) {
+fun SettingsScreen(settings: ReaderSettings, repo: BookRepository, books: List<Book>, modeSettings: ReaderModeSettings) {
     val colors = colorsFor(settings.theme)
     var resetDialog by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -214,11 +272,12 @@ fun SettingsScreen(settings: ReaderSettings, repo: BookRepository, books: List<B
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { mode -> FilterChip(selected = settings.theme == mode, onClick = { settings.updateTheme(mode) }, label = { Text(when (mode) { ThemeMode.DAY -> "日间"; ThemeMode.EYE -> "护眼"; ThemeMode.NIGHT -> "夜间" }) }, modifier = Modifier.weight(1f)) }
             }
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("滚动阅读"); Text("关闭时保留原分页阅读", fontSize = 12.sp, color = colors.secondary) }; Switch(modeSettings.scrollMode, modeSettings::updateScrollMode) }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("屏幕常亮"); Text("仅在阅读界面保持点亮", fontSize = 12.sp, color = colors.secondary) }; Switch(settings.keepAwake, { settings.setAwake(it) }) }
         } } }
         item { Surface(shape = RoundedCornerShape(14.dp), color = colors.surface) { Column(Modifier.padding(20.dp)) { Text("本地数据", fontSize = 18.sp, fontWeight = FontWeight.SemiBold); Text("${books.size} 本离线书籍 · ${books.sumOf { it.bytes } / 1024 / 1024} MB", Modifier.padding(top = 8.dp), color = colors.secondary); Text("阅读位置与设置保存在本机，不跨设备同步。", Modifier.padding(top = 8.dp), fontSize = 12.sp, color = colors.secondary) } } }
         item { OutlinedButton(onClick = { resetDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("恢复默认显示设置") } }
-        item { Text("阅页 MVP 0.1.0 · 包名 com.yueye.reader", Modifier.padding(bottom = 24.dp), fontSize = 12.sp, color = colors.secondary) }
+        item { Text("阅页 0.2.0 · 包名 com.yueye.reader", Modifier.padding(bottom = 24.dp), fontSize = 12.sp, color = colors.secondary) }
     }
     if (resetDialog) AlertDialog(onDismissRequest = { resetDialog = false }, title = { Text("恢复默认显示？") }, text = { Text("不会删除书籍或进度。") }, confirmButton = { TextButton(onClick = { settings.reset(); resetDialog = false }) { Text("恢复") } }, dismissButton = { TextButton(onClick = { resetDialog = false }) { Text("取消") } })
 }

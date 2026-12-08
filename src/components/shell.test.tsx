@@ -92,7 +92,7 @@ describe('SettingsView', () => {
     render(<SettingsView settings={DEFAULT_READING_SETTINGS} onSettingsChange={noop} books={books} onClearData={noop} />);
     fireEvent.click(screen.getByTestId('settings-about-more'));
     expect(screen.getByTestId('about-dialog')).toHaveTextContent('不连接真实 Google Drive');
-    expect(screen.getByTestId('about-dialog')).toHaveTextContent('不支持 EPUB / PDF');
+    expect(screen.getByTestId('about-dialog')).toHaveTextContent('支持文字型 PDF 提取与分页 / 滚动阅读');
   });
 });
 

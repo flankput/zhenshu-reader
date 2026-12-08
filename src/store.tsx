@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { deletePdfImages } from './lib/imageStore';
 import { DEFAULT_READING_SETTINGS, type Book, type ReadingSettings } from './types';
 
 const BOOKS_KEY = 'yueye:books';
@@ -144,9 +145,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const deleteBook = useCallback((bookId: string) => {
     setBooks(previous => previous.filter(book => book.id !== bookId));
     localStorage.removeItem(`yueye:reader:${bookId}`);
+    void deletePdfImages(bookId).catch(() => setStorageError('PDF 图片清理失败，请清理浏览器存储后重试。'));
   }, []);
 
   const clearData = useCallback(() => {
+    books.forEach(book => { void deletePdfImages(book.id).catch(() => {}); });
     try {
       localStorage.removeItem(BOOKS_KEY);
       localStorage.removeItem(SETTINGS_KEY);

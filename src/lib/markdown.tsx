@@ -1,10 +1,9 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useEffect, type ReactNode } from 'react';
 import type { ReaderImage } from '../types';
-import { getSampleImage } from '../data/sampleBooks';
+import { useResolvedImage } from './useResolvedImage';
 
 export type ImageResolver = (src: string, alt: string) => string;
 
-/** Resolve book-relative assets without allowing path traversal or unsafe URL schemes. */
 export function resolveImagePath(src: string, basePath = ''): string {
   const value = src.trim().replace(/\\/g, '/');
   if (!value) return '';
@@ -34,7 +33,7 @@ export function extractImages(markdown: string): ReaderImage[] {
   return images;
 }
 
-function inline(text: string, onImage: (image: ReaderImage) => void, onImageError: (src: string) => void): ReactNode[] {
+function inline(text: string, onImage: (image: ReaderImage) => void, onImageError: (src: string) => void, retryKey: number): ReactNode[] {
   const token = /(!\[[^\]]*\]\([^\s)]+\)|<img\b[^>]*>|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/gi;
   const nodes: ReactNode[] = [];
   let cursor = 0;
@@ -46,7 +45,7 @@ function inline(text: string, onImage: (image: ReaderImage) => void, onImageErro
       const image = extractImages(value)[0];
       if (image) {
         nodes.push(<button key={index} type="button" className="reader-md-image" aria-label={`查看插图：${image.alt}`} onClick={() => onImage(image)}>
-          <MarkdownImage image={image} onError={onImageError} />
+          <MarkdownImage image={image} onError={onImageError} retryKey={retryKey} />
         </button>);
       }
     } else if (value.startsWith('`')) nodes.push(<code key={index}>{value.slice(1, -1)}</code>);
@@ -63,35 +62,41 @@ function inline(text: string, onImage: (image: ReaderImage) => void, onImageErro
   return nodes;
 }
 
-function MarkdownImage({ image, onError }: { image: ReaderImage; onError: (src: string) => void }) {
-  return <img data-testid="reader-image" loading="lazy" decoding="async" src={getSampleImage(image.src) ?? resolveImagePath(image.src)} alt={image.alt} onError={() => onError(image.src)} />;
+function MarkdownImage({ image, onError, retryKey }: { image: ReaderImage; onError: (src: string) => void; retryKey: number }) {
+  const { src, failed } = useResolvedImage(image.src, retryKey);
+  const dimensions = /PDF 图片 (\d+)x(\d+)/.exec(image.alt);
+  const width = dimensions ? Number(dimensions[1]) : undefined;
+  const height = dimensions ? Number(dimensions[2]) : undefined;
+  useEffect(() => { if (failed) onError(image.src); }, [failed, image.src, onError]);
+  return <img key={retryKey} data-testid="reader-image" loading="lazy" decoding="async" src={src} width={width} height={height} style={width && height ? { aspectRatio: `${width} / ${height}` } : undefined} alt={image.alt} onError={() => onError(image.src)} />;
 }
 
-export function Markdown({ content, onImage, onImageError }: {
+export function Markdown({ content, onImage, onImageError, retryKey = 0 }: {
   content: string;
   onImage: (image: ReaderImage) => void;
   onImageError: (src: string) => void;
+  retryKey?: number;
 }) {
   const lines = content.replace(/\r\n?/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
   let paragraph: string[] = [];
   const flush = () => {
     if (!paragraph.length) return;
-    blocks.push(<p key={`p-${blocks.length}`}>{inline(paragraph.join(''), onImage, onImageError)}</p>);
+    blocks.push(<p key={`p-${blocks.length}`}>{inline(paragraph.join(''), onImage, onImageError, retryKey)}</p>);
     paragraph = [];
   };
   for (const line of lines) {
     if (!line.trim()) { flush(); continue; }
     const heading = /^(#{1,6})\s+(.+)$/.exec(line);
-    if (heading) { flush(); blocks.push(<h3 key={`h-${blocks.length}`}>{inline(heading[2], onImage, onImageError)}</h3>); continue; }
+    if (heading) { flush(); blocks.push(<h3 key={`h-${blocks.length}`}>{inline(heading[2], onImage, onImageError, retryKey)}</h3>); continue; }
     if (/^\s*([-*_])\1{2,}\s*$/.test(line)) { flush(); blocks.push(<hr key={`hr-${blocks.length}`} />); continue; }
-    if (/^\s*>\s?/.test(line)) { flush(); blocks.push(<blockquote key={`q-${blocks.length}`}>{inline(line.replace(/^\s*>\s?/, ''), onImage, onImageError)}</blockquote>); continue; }
+    if (/^\s*>\s?/.test(line)) { flush(); blocks.push(<blockquote key={`q-${blocks.length}`}>{inline(line.replace(/^\s*>\s?/, ''), onImage, onImageError, retryKey)}</blockquote>); continue; }
     // Standalone HTML image tags are supported; attributes must stay on one line.
     if (/^\s*<img\b/i.test(line)) {
       flush();
       const tag = /<img\b[^>]*>/i.exec(line)?.[0] ?? line;
       const image = extractImages(tag)[0];
-      if (image) blocks.push(<div className="reader-md-image-block" key={`i-${blocks.length}`}><button type="button" className="reader-md-image" aria-label={`查看插图：${image.alt}`} onClick={() => onImage(image)}><MarkdownImage image={{ ...image, src: image.src }} onError={onImageError} /></button></div>);
+      if (image) blocks.push(<div className="reader-md-image-block" key={`i-${blocks.length}`}><button type="button" className="reader-md-image" aria-label={`查看插图：${image.alt}`} onClick={() => onImage(image)}><MarkdownImage image={image} onError={onImageError} retryKey={retryKey} /></button></div>);
       continue;
     }
     paragraph.push(line);

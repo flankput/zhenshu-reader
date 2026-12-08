@@ -1,5 +1,5 @@
 export type ReaderTheme = 'day' | 'sepia' | 'night';
-export type BookFormat = 'txt' | 'md';
+export type BookFormat = 'txt' | 'md' | 'pdf';
 export type Chapter = { id: string; title: string; content: string };
 export type ReadingSettings = {
   theme: ReaderTheme;
