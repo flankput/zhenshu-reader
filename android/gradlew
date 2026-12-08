@@ -1,0 +1,11 @@
+#!/bin/sh
+# Thin launcher: use an installed Gradle 8.14.x when wrapper distribution is absent.
+APP_HOME=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -x /d/dev/gradle-8.14.6/bin/gradle ]; then
+  exec /d/dev/gradle-8.14.6/bin/gradle -p "$APP_HOME" "$@"
+fi
+if command -v gradle >/dev/null 2>&1; then
+  exec gradle -p "$APP_HOME" "$@"
+fi
+echo "Gradle 8.14.x not found. See android/README.md" >&2
+exit 1

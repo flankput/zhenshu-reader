@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-07",
+  "browser": "Playwright Chromium",
+  "url": "http://127.0.0.1:5173",
+  "widths": [320, 390, 430],
+  "library": {
+    "bookCount": 5,
+    "heading": "我的书架",
+    "horizontalOverflow": false
+  },
+  "reader": {
+    "horizontalOverflow": false,
+    "tocOpened": true,
+    "chapterNavigation": true,
+    "settingsPanel": true,
+    "continueReadingAfterReload": true
+  },
+  "driveSimulation": {
+    "connectedToRealDrive": false,
+    "authConsentFlow": true,
+    "nestedFolderNavigation": true,
+    "multiSelection": true,
+    "importProgressAndResults": true,
+    "illustratedBookRead": true
+  },
+  "globalSettings": {
+    "beforeReload": { "theme": "夜间", "font": "22px" },
+    "afterReload": { "theme": "夜间", "font": "22px" }
+  },
+  "screenshots": [
+    "screenshots/prototype-library-320.png",
+    "screenshots/prototype-library-390.png",
+    "screenshots/prototype-library-430.png",
+    "screenshots/prototype-reader-320.png",
+    "screenshots/prototype-reader-390.png",
+    "screenshots/prototype-reader-430.png",
+    "screenshots/prototype-drive-390.png",
+    "screenshots/prototype-import-result-390.png",
+    "screenshots/prototype-settings-390.png"
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "generator": "scripts/generate_samples.py",
+  "description": "完全合成的阅读器测试素材，不含用户真实内容；estimated_chapters 为预期值，不代表已运行产品解析器。",
+  "files": [
+    {
+      "path": "samples/generated/illustrated/cover.svg",
+      "bytes": 621,
+      "estimated_chapters": 0,
+      "encoding": "utf-8",
+      "sha256": "54c6715e4d9f3c744ac1ef6e66cd340d603e6606c2199899ca72cbb3e06067b0"
+    },
+    {
+      "path": "samples/generated/illustrated/crlf.txt",
+      "bytes": 117,
+      "estimated_chapters": 0,
+      "encoding": "utf-8",
+      "sha256": "b82fa0a78456b34e478a769b80a43286f59520a6dbe8b8ec2427fea119a8d60f"
+    },
+    {
+      "path": "samples/generated/illustrated/empty.txt",
+      "bytes": 0,
+      "estimated_chapters": 0,
+      "encoding": "utf-8",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "samples/generated/illustrated/gb18030.txt",
+      "bytes": 86,
+      "estimated_chapters": 0,
+      "encoding": "gb18030",
+      "sha256": "a683c91dd944a357f5bd00761dd97c321705e59b62b26213669202904587173e"
+    },
+    {
+      "path": "samples/generated/illustrated/images/landscape.svg",
+      "bytes": 621,
+      "estimated_chapters": 0,
+      "encoding": "utf-8",
+      "sha256": "56a16fdd39339b2e8d3eabd2f9f01903664bc2386cea3fa004a6761f63b88364"
+    },
+    {
+      "path": "samples/generated/illustrated/images/night.svg",
+      "bytes": 624,
+      "estimated_chapters": 0,
+      "encoding": "utf-8",
+      "sha256": "13eae4201733017ed9e8b9f626d892a4b429ee1632db4e1c8fe07d58685b28b9"
+    },
+    {
+      "path": "samples/generated/illustrated/missing-image.md",
+      "bytes": 71,
+      "estimated_chapters": 1,
+      "encoding": "utf-8",
+      "sha256": "1cdc389fe068a8811200707e3f609684d337b33ad347efd10aba4b5ec82393c2"
+    },
+    {
+      "path": "samples/generated/illustrated/numbered.txt",
+      "bytes": 131,
+      "estimated_chapters": 1,
+      "encoding": "utf-8",
+      "sha256": "e50d1755d79fb57913f011b7630cf5b3844bd2d3589759b7a6f21d3b250d36dc"
+    },
+    {
+      "path": "samples/generated/illustrated/path-traversal.md",
+      "bytes": 66,
+      "estimated_chapters": 1,
+      "encoding": "utf-8",
+      "sha256": "9a5080a7180cd6d0e3b707c297fbad4a5f9a8f46b8c960800f1fa34043b0da02"
+    },
+    {
+      "path": "samples/generated/illustrated/prefix.txt",
+      "bytes": 145,
+      "estimated_chapters": 2,
+      "encoding": "utf-8",
+      "sha256": "89e9bb30820100c590828e37ab32c8e92173da38e7a8b5bd3fff25a5afa58766"
+    },
+    {
+      "path": "samples/generated/illustrated/story.md",
+      "bytes": 367,
+      "estimated_chapters": 2,
+      "encoding": "utf-8",
+      "sha256": "23fc10c7adf271715c3da5e492eccfb9113d2c34fe387849b70dffdbe36ad731"
+    },
+    {
+      "path": "samples/generated/illustrated-book.zip",
+      "bytes": 1833,
+      "estimated_chapters": 0,
+      "encoding": "utf-8",
+      "sha256": "f839cd6044a98903ae649cc8286f88c793eb53830c37a15fa26c9c8fb7070745"
+    },
+    {
+      "path": "samples/generated/illustrated.zip",
+      "bytes": 3356,
+      "estimated_chapters": 0,
+      "encoding": "utf-8",
+      "sha256": "16765b06e0add01e7e0f28df5c0ed346669ee0fe70f2ff584e49aec310d898d3"
+    },
+    {
+      "path": "samples/generated/long-novel-gb18030.txt",
+      "bytes": 4542436,
+      "estimated_chapters": 600,
+      "encoding": "gb18030",
+      "sha256": "9345b80165e2ba4a01934279fc34c5032a1812d7703a0d49fbe83a0128089d02"
+    },
+    {
+      "path": "samples/generated/long-novel.txt",
+      "bytes": 6810467,
+      "estimated_chapters": 600,
+      "encoding": "utf-8",
+      "sha256": "50b3ae3f0f466f6a7269a1caf7c67702ea3f3afc5f45e7607a2f020fe833e614"
+    },
+    {
+      "path": "samples/generated/no-heading-long.txt",
+      "bytes": 665504,
+      "estimated_chapters": 1,
+      "encoding": "utf-8",
+      "sha256": "6f6c67fa7152f551061fee96e1a6a2cf13806e6e15c3bdf5a19f2ca77d550e2d"
+    }
+  ]
+}

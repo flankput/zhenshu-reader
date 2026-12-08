@@ -1,0 +1,198 @@
+package com.yueye.reader.data
+
+import android.content.Context
+import com.yueye.reader.core.Block
+import com.yueye.reader.core.BookParser
+import com.yueye.reader.core.Chapter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
+
+data class Book(
+    val id: String, val title: String, val format: String, val sourceName: String,
+    val chapters: List<Chapter>, val blocks: List<Block>, val images: Set<String>,
+    val cover: String?, val missingImages: List<String>, val bytes: Long,
+    val createdAt: Long, val lastReadAt: Long, val chapterIndex: Int,
+    val percent: Float, val anchor: String, val scroll: Int, val offset: Int = 0
+) {
+    val dir: File get() = File(File(BookStore.root, id), "source.txt").let { it.parentFile!! }
+    val chapter: Chapter get() = chapters[chapterIndex.coerceIn(0, chapters.lastIndex)]
+    fun source() = File(dir, "source.txt")
+    fun imageFile(path: String) = File(dir, path)
+}
+
+object BookStore {
+    lateinit var root: File
+        private set
+    fun init(context: Context) { root = File(context.filesDir, "books") }
+}
+
+class BookRepository(private val context: Context) {
+    private val prefs = context.getSharedPreferences("reader", Context.MODE_PRIVATE)
+    private val io = Dispatchers.IO
+
+    init { BookStore.init(context) }
+
+    private fun booksBlocking(): List<Book> = synchronized(this) {
+        val root = BookStore.root
+        if (!root.exists()) return emptyList()
+        root.listFiles()?.filter { it.isDirectory }?.mapNotNull { folder ->
+            runCatching {
+                val meta = JSONObject(File(folder, "meta.json").readText())
+                val chapters = meta.getJSONArray("chapters").let { a -> (0 until a.length()).map { Chapter(a.getJSONObject(it).getInt("index"), a.getJSONObject(it).getString("title"), a.getJSONObject(it).getLong("start"), a.getJSONObject(it).getLong("end"), a.getJSONObject(it).getInt("blockStart"), a.getJSONObject(it).getInt("blockEnd")) } }
+                val blocks = meta.getJSONArray("blocks").let { a -> (0 until a.length()).map { val b = a.getJSONObject(it); Block(b.getInt("index"), b.getInt("chapter"), b.getLong("start"), b.getLong("end"), com.yueye.reader.core.BlockKind.valueOf(b.getString("kind")), b.optString("imagePath").takeIf { it.isNotBlank() }, b.optString("imageAlt").takeIf { it.isNotBlank() }) } }
+                val images = meta.getJSONArray("images").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+                val progress = JSONObject(meta.optJSONObject("progress")?.toString() ?: "{}")
+                Book(folder.name, meta.getString("title"), meta.getString("format"), meta.getString("sourceName"), chapters, blocks, images, meta.optString("cover").takeIf { it.isNotBlank() }, meta.getJSONArray("missingImages").let { a -> (0 until a.length()).map { a.getString(it) } }, meta.getLong("bytes"), meta.getLong("createdAt"), progress.optLong("updatedAt"), progress.optInt("chapterIndex"), progress.optDouble("percent").toFloat(), progress.optString("anchor"), progress.optInt("scroll"), progress.optInt("offset"))
+            }.getOrNull()
+        }?.sortedByDescending { it.lastReadAt } ?: emptyList()
+    }
+
+    suspend fun books(): List<Book> = withContext(io) { booksBlocking() }
+
+    suspend fun book(id: String): Book? = withContext(io) { booksBlocking().firstOrNull { it.id == id } }
+    suspend fun chapters(id: String) = book(id)?.chapters.orEmpty()
+    suspend fun text(book: Book, block: Block): String = withContext(io) { BookParser.readBlock(book.source(), block) }
+
+    suspend fun saveProgress(bookId: String, chapterIndex: Int, percent: Float, anchor: String, scroll: Int, offset: Int = 0) = withContext(io) {
+        synchronized(this) {
+            val folder = File(BookStore.root, bookId)
+            val file = File(folder, "meta.json")
+            if (!file.exists()) return@withContext
+            val meta = JSONObject(file.readText())
+            val p = JSONObject().put("chapterIndex", chapterIndex).put("percent", percent).put("anchor", anchor.take(120)).put("scroll", scroll).put("offset", offset.coerceAtLeast(0)).put("updatedAt", System.currentTimeMillis())
+            meta.put("progress", p)
+            atomicJson(file, meta)
+        }
+        Unit
+    }
+
+    suspend fun delete(book: Book) = withContext(io) {
+        synchronized(this) { book.dir.parentFile?.deleteRecursively() }
+    }
+
+    suspend fun commit(staging: File, parsed: com.yueye.reader.core.ParsedBook, title: String, format: String, sourceName: String, progress: JSONObject? = null, bodyName: String? = null): Book = withContext(io) {
+        synchronized(this) {
+            val id = UUID.randomUUID().toString()
+            val folder = File(BookStore.root, id)
+            check(BookStore.root.isDirectory || BookStore.root.mkdirs()) { "无法创建书库目录" }
+            check(staging.renameTo(folder)) { "无法保存书籍，请检查本机空间" }
+            try {
+            // Remove the original UTF-8 body; source.txt now holds normalized UTF-16 and must stay.
+            val body = bodyName?.let { name -> File(folder, name).takeIf { it.isFile && it.name != "source.txt" } }
+            body?.delete()
+            val candidates = parsed.images.toList()
+            val missing = candidates.filter { !File(folder, it).isFile }
+            val cover = listOf("cover.jpg", "cover.png", "cover.jpeg", "cover.webp").firstOrNull { File(folder, it).isFile } ?: candidates.firstOrNull { File(folder, it).isFile }
+            val bytes = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            val chapterArray = JSONArray()
+            parsed.chapters.forEach { c -> chapterArray.put(JSONObject().put("index", c.index).put("title", c.title).put("start", c.start).put("end", c.end).put("blockStart", c.blockStart).put("blockEnd", c.blockEnd)) }
+            val blockArray = JSONArray()
+            parsed.blocks.forEach { b -> blockArray.put(JSONObject().put("index", b.index).put("chapter", b.chapter).put("start", b.start).put("end", b.end).put("kind", b.kind.name).put("imagePath", b.imagePath ?: "").put("imageAlt", b.imageAlt ?: "")) }
+            val missingArray = JSONArray(missing)
+            val imageArray = JSONArray(candidates)
+            val meta = JSONObject().put("title", title).put("format", format).put("sourceName", sourceName).put("chapters", chapterArray).put("blocks", blockArray).put("images", imageArray).put("missingImages", missingArray).put("cover", cover ?: "").put("bytes", bytes).put("createdAt", System.currentTimeMillis()).put("parserVersion", 1).put("progress", progress ?: JSONObject())
+            atomicJson(File(folder, "meta.json"), meta)
+            booksBlocking().first { it.id == id }
+            } catch (failure: Throwable) {
+                folder.deleteRecursively()
+                throw failure
+            }
+        }
+    }
+
+    private fun atomicJson(file: File, value: JSONObject) {
+        val temp = File(file.parentFile, file.name + ".tmp")
+        temp.writeText(value.toString())
+        try {
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: java.io.IOException) {
+            val backup = File(file.parentFile, file.name + ".bak")
+            if (file.exists()) Files.move(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            try { Files.move(temp.toPath(), file.toPath()) } catch (failure: Throwable) { if (backup.exists()) backup.copyTo(file, overwrite = true); throw failure }
+            backup.delete()
+        }
+    }
+}
+
+class ImportRepository(private val context: Context, private val repository: BookRepository) {
+    suspend fun importSingle(uri: android.net.Uri): Book = withContext(Dispatchers.IO) {
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        val name = queryName(uri)
+        require(name.endsWith(".txt", true) || name.endsWith(".md", true) || name.endsWith(".markdown", true)) { "仅支持 TXT / Markdown 文件" }
+        val staging = File(context.cacheDir, "imports/${UUID.randomUUID()}")
+        staging.mkdirs()
+        try {
+            val parsed = context.contentResolver.openInputStream(uri)?.use { input -> BookParser.parse(input, name, name.substringBeforeLast('.'), staging) } ?: error("无法读取所选文件")
+            repository.commit(staging, parsed, name.substringBeforeLast('.'), if (name.endsWith(".md", true) || name.endsWith(".markdown", true)) "MARKDOWN" else "TXT", name)
+        } catch (failure: Throwable) {
+            withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { staging.deleteRecursively() }
+            throw failure
+        }
+    }
+
+    suspend fun importZip(uri: android.net.Uri): Book = withContext(Dispatchers.IO) {
+        val name = queryName(uri)
+        val staging = File(context.cacheDir, "imports/${UUID.randomUUID()}")
+        staging.mkdirs()
+        try {
+            var body: File? = null
+            var total = 0L
+            var entries = 0
+            java.util.zip.ZipInputStream(context.contentResolver.openInputStream(uri) ?: error("无法读取 ZIP")).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    entries++
+                    require(entries <= 5000) { "ZIP 文件数量超过限制" }
+                    val path = requireNotNull(safeZipPath(entry.name)) { "ZIP 含非法路径（绝对路径、盘符或 ../），已取消导入" }
+                    val out = File(staging, path)
+                    if (entry.isDirectory) { out.mkdirs(); zip.closeEntry(); continue }
+                    require(out.canonicalPath.startsWith(staging.canonicalPath + File.separator)) { "非法 ZIP 路径" }
+                    out.parentFile?.mkdirs()
+                    var entryBytes = 0L
+                    out.outputStream().use { target ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = zip.read(buffer); if (n < 0) break
+                            entryBytes += n
+                            total += n
+                            require(entryBytes <= BookParser.MAX_BODY_BYTES) { "ZIP 中的单个文件必须不超过 12 MiB：$path" }
+                            require(total <= 512L * 1024 * 1024) { "ZIP 解压后超过 512 MB 限制" }
+                            target.write(buffer, 0, n)
+                        }
+                    }
+                    if (out.canonicalFile.parentFile == staging.canonicalFile && (path.endsWith(".txt", true) || path.endsWith(".md", true) || path.endsWith(".markdown", true))) {
+                        require(body == null) { "ZIP 根目录必须且只能包含一个 TXT/Markdown 正文；images 可放在子目录" }
+                        body = out
+                    }
+                    zip.closeEntry()
+                }
+            }
+            val source = body ?: error("ZIP 根目录未找到正文；请将 TXT/Markdown 置于根目录，images 保持相对目录")
+            val sourceName = source.name
+            val title = sourceName.substringBeforeLast('.')
+            val parsed = source.inputStream().use { BookParser.parse(it, sourceName, title, staging) }
+            repository.commit(staging, parsed, title, if (sourceName.endsWith(".md", true) || sourceName.endsWith(".markdown", true)) "MARKDOWN" else "TXT", name, bodyName = sourceName)
+        } catch (failure: Throwable) {
+            withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { staging.deleteRecursively() }
+            throw failure
+        }
+    }
+
+    private fun safeZipPath(name: String): String? {
+        if (name.contains('\\') || name.contains('\u0000')) return null
+        if (name.startsWith('/') || name.contains(':') || name.split('/').any { it == ".." }) return null
+        return name.takeIf { it.isNotBlank() }
+    }
+
+    private fun queryName(uri: android.net.Uri): String {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) return it.getString(0) }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "未命名.txt"
+    }
+}
