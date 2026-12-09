@@ -239,4 +239,20 @@ class ReaderNavigationTest {
             readerBlockTextOrEmpty(source, block.copy(start = 0, end = 5))
         })
     }
+
+    @Test fun `stepper enabled range helpers enable both buttons in default range and clamp at bounds`() {
+        assertTrue(canDecreaseFontSize(18))
+        assertTrue(canIncreaseFontSize(18))
+        assertFalse(canDecreaseFontSize(14))
+        assertTrue(canIncreaseFontSize(14))
+        assertTrue(canDecreaseFontSize(30))
+        assertFalse(canIncreaseFontSize(30))
+
+        assertTrue(canDecreaseLineSpacing(1.8f))
+        assertTrue(canIncreaseLineSpacing(1.8f))
+        assertFalse(canDecreaseLineSpacing(1.3f))
+        assertTrue(canIncreaseLineSpacing(1.3f))
+        assertTrue(canDecreaseLineSpacing(2.5f))
+        assertFalse(canIncreaseLineSpacing(2.5f))
+    }
 }

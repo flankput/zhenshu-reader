@@ -74,6 +74,8 @@ describe('SettingsView', () => {
     expect(onSettingsChange).toHaveBeenLastCalledWith(expect.objectContaining({ fontSize: 19 }));
     fireEvent.click(screen.getByTestId('settings-line-height-宽松'));
     expect(onSettingsChange).toHaveBeenLastCalledWith(expect.objectContaining({ lineHeight: 2.2 }));
+    fireEvent.click(screen.getByTestId('settings-reader-mode-scroll'));
+    expect(onSettingsChange).toHaveBeenLastCalledWith(expect.objectContaining({ readerMode: 'scroll' }));
   });
   it('enforces font limits and requires explicit typed clear confirmation', () => {
     const onClearData = vi.fn();

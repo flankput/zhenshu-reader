@@ -24,9 +24,9 @@ class PdfPagesTest {
             "尾声"
         )
         val parsed = parse(pages)
-        assertEquals(listOf("第一章 开端", "第二章 转折", "第三章 结局"), parsed.chapters.map { it.title })
+        assertEquals(listOf("第一章 开端", "第二章 转折", "第三章 结局", "尾声"), parsed.chapters.map { it.title })
         val images = parsed.blocks.filter { it.kind == BlockKind.IMAGE }
-        assertEquals(listOf(0, 0, 2, 2), images.map { it.chapter })
+        assertEquals(listOf(0, 0, 2, 3), images.map { it.chapter })
         assertEquals(parsed.chapters.map { it.title }, parsed.chapters.sortedBy { it.start }.map { it.title })
     }
 
@@ -120,6 +120,26 @@ class PdfPagesTest {
             PdfPages.markdown(listOf(exact + "中"), limit)
         }
         assertTrue(failure.message.orEmpty().contains("12 MiB"))
+    }
+
+    @Test fun `standalone chapter heading validates subtitle group and supports prologue epilogue and English chapters`() {
+        assertTrue(PdfPages.isStandaloneChapter("第一章 开端"))
+        assertTrue(PdfPages.isStandaloneChapter("第12节 山谷"))
+        assertTrue(PdfPages.isStandaloneChapter("序言"))
+        assertTrue(PdfPages.isStandaloneChapter("序章 迷雾"))
+        assertTrue(PdfPages.isStandaloneChapter("楔子"))
+        assertTrue(PdfPages.isStandaloneChapter("引子 旧信"))
+        assertTrue(PdfPages.isStandaloneChapter("尾声"))
+        assertTrue(PdfPages.isStandaloneChapter("后记 致谢"))
+        assertTrue(PdfPages.isStandaloneChapter("番外 远行"))
+        assertTrue(PdfPages.isStandaloneChapter("Chapter 12: A New Road"))
+        assertTrue(PdfPages.isStandaloneChapter("Chapter IV"))
+        // Bug regression: groupValues[2] subtitle must reject punctuation and body markers
+        assertFalse(PdfPages.isStandaloneChapter("第17章 正文开始"))
+        assertFalse(PdfPages.isStandaloneChapter("第17章 插图说明"))
+        assertFalse(PdfPages.isStandaloneChapter("第17章 旅人沿着河流走去，心里记下停顿。"))
+        assertFalse(PdfPages.isStandaloneChapter("第17章正文开始。"))
+        assertFalse(PdfPages.isStandaloneChapter("序言：这是一段带着冒号和逗号的正文，不是标题"))
     }
 
     private fun parse(pages: List<String>): ParsedBook {

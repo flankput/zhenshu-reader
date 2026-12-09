@@ -4,6 +4,7 @@ import { DEFAULT_READING_SETTINGS, type Book, type ReadingSettings } from './typ
 
 const BOOKS_KEY = 'yueye:books';
 const SETTINGS_KEY = 'yueye:settings';
+const LEGACY_MODE_KEY = 'yueye:reader-mode';
 const SCHEMA_VERSION = 1;
 
 type StoredBooks = { version: number; books: Book[] };
@@ -17,20 +18,32 @@ function readStoredBooks(): Book[] {
   return parsed.books.filter((book): book is Book => Boolean(book && typeof book.id === 'string' && typeof book.title === 'string' && typeof book.content === 'string'));
 }
 
+function readLegacyReaderMode(): ReadingSettings['readerMode'] {
+  try {
+    return localStorage.getItem(LEGACY_MODE_KEY) === 'scroll' ? 'scroll' : 'paginated';
+  } catch {
+    return DEFAULT_READING_SETTINGS.readerMode;
+  }
+}
+
 function readStoredSettings(): ReadingSettings {
   const raw = localStorage.getItem(SETTINGS_KEY);
-  if (!raw) return DEFAULT_READING_SETTINGS;
+  if (!raw) {
+    return { ...DEFAULT_READING_SETTINGS, readerMode: readLegacyReaderMode() };
+  }
   const parsed = JSON.parse(raw) as StoredSettings;
   const value = parsed.settings;
   if (parsed.version !== SCHEMA_VERSION || !value) throw new Error('阅读设置格式不兼容');
   const themes = ['day', 'sepia', 'night'];
   const sizes = [16, 17, 18, 19, 20, 21, 22, 23, 24];
   const spacing = [1.55, 1.9, 2.2];
+  const modes = ['paginated', 'scroll'];
   return {
     theme: themes.includes(value.theme) ? value.theme : DEFAULT_READING_SETTINGS.theme,
     fontSize: sizes.includes(value.fontSize) ? value.fontSize : DEFAULT_READING_SETTINGS.fontSize,
     lineHeight: spacing.includes(value.lineHeight) ? value.lineHeight : DEFAULT_READING_SETTINGS.lineHeight,
     keepAwake: Boolean(value.keepAwake),
+    readerMode: modes.includes(value.readerMode) ? value.readerMode : readLegacyReaderMode(),
   } as ReadingSettings;
 }
 
@@ -92,6 +105,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     try {
       const value: StoredSettings = { version: SCHEMA_VERSION, settings };
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(value));
+      localStorage.setItem(LEGACY_MODE_KEY, settings.readerMode);
       if (!initial.storageError) setStorageError('');
     } catch {
       setStorageError('阅读设置无法保存到浏览器，本次修改只在当前页面有效。');
@@ -153,6 +167,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.removeItem(BOOKS_KEY);
       localStorage.removeItem(SETTINGS_KEY);
+      localStorage.removeItem(LEGACY_MODE_KEY);
       Object.keys(localStorage).filter(key => key.startsWith('yueye:reader:')).forEach(key => localStorage.removeItem(key));
     } catch {
       // The in-memory reset still gives the user a way out of corrupted local data.

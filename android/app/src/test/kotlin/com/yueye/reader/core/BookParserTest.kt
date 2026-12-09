@@ -162,4 +162,38 @@ class BookParserTest {
         val parsedBe = BookParser.parse(longBe.inputStream(), "be-long.txt", "大端长文", temp.root)
         assertEquals(beLong, parsedBe.blocks.joinToString("") { BookParser.readBlock(File(temp.root, "source.txt"), it) })
     }
+
+    @Test fun `writeStructured writes unescaped paragraphs images and single chapter titles at index version 4`() {
+        assertEquals(4, BookParser.INDEX_VERSION)
+        val dir = temp.newFolder("structured")
+        val specs = listOf(
+            BookParser.StructuredChapter(
+                title = "第一章 开端",
+                blocks = listOf(
+                    BookParser.StructuredBlock.Paragraph("注意！[注1] *星号* _下划线_ `代码` > 引用"),
+                    BookParser.StructuredBlock.Image("pdf-images/img-000001.jpg", "山谷插图"),
+                    BookParser.StructuredBlock.Paragraph("插图后的正文。")
+                )
+            ),
+            BookParser.StructuredChapter(
+                title = "第二章 远行",
+                blocks = listOf(
+                    BookParser.StructuredBlock.Paragraph("第二章内容😀")
+                )
+            )
+        )
+        val parsed = BookParser.writeStructured(specs, "默认书名", dir)
+        val source = File(dir, "source.txt")
+        assertEquals(listOf("第一章 开端", "第二章 远行"), parsed.chapters.map { it.title })
+        assertEquals(0, parsed.blocks.count { it.kind == BlockKind.HEADING })
+        assertEquals(setOf("pdf-images/img-000001.jpg"), parsed.images)
+        val ch0Blocks = parsed.blocks.filter { it.chapter == 0 }
+        assertEquals(3, ch0Blocks.size)
+        assertEquals("注意！[注1] *星号* _下划线_ `代码` > 引用", BookParser.readBlock(source, ch0Blocks[0]))
+        assertEquals(BlockKind.IMAGE, ch0Blocks[1].kind)
+        assertEquals("pdf-images/img-000001.jpg", ch0Blocks[1].imagePath)
+        assertEquals("插图后的正文。", BookParser.readBlock(source, ch0Blocks[2]))
+        val ch1Blocks = parsed.blocks.filter { it.chapter == 1 }
+        assertEquals("第二章内容😀", BookParser.readBlock(source, ch1Blocks.single()))
+    }
 }

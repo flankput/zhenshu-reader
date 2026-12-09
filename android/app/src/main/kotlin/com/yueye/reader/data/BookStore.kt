@@ -25,7 +25,7 @@ data class Book(
     val cover: String?, val missingImages: List<String>, val bytes: Long,
     val createdAt: Long, val lastReadAt: Long, val chapterIndex: Int,
     val percent: Float, val anchor: String, val scroll: Int, val offset: Int = 0,
-    val parserVersion: Int = 1
+    val parserVersion: Int = 1, val pdfPipelineVersion: Int = 1
 ) {
     val dir: File get() = File(File(BookStore.root, id), "source.txt").let { it.parentFile!! }
     val chapter: Chapter get() = chapters[chapterIndex.coerceIn(0, chapters.lastIndex)]
@@ -55,7 +55,7 @@ class BookRepository(private val context: Context) {
                 val blocks = meta.getJSONArray("blocks").let { a -> (0 until a.length()).map { val b = a.getJSONObject(it); Block(b.getInt("index"), b.getInt("chapter"), b.getLong("start"), b.getLong("end"), com.yueye.reader.core.BlockKind.valueOf(b.getString("kind")), b.optString("imagePath").takeIf { it.isNotBlank() }, b.optString("imageAlt").takeIf { it.isNotBlank() }) } }
                 val images = meta.getJSONArray("images").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
                 val progress = JSONObject(meta.optJSONObject("progress")?.toString() ?: "{}")
-                Book(folder.name, meta.getString("title"), meta.getString("format"), meta.getString("sourceName"), chapters, blocks, images, meta.optString("cover").takeIf { it.isNotBlank() }, meta.getJSONArray("missingImages").let { a -> (0 until a.length()).map { a.getString(it) } }, meta.getLong("bytes"), meta.getLong("createdAt"), progress.optLong("updatedAt"), progress.optInt("chapterIndex"), progress.optDouble("percent").toFloat(), progress.optString("anchor"), progress.optInt("scroll"), progress.optInt("offset"), meta.optInt("parserVersion", 1))
+                Book(folder.name, meta.getString("title"), meta.getString("format"), meta.getString("sourceName"), chapters, blocks, images, meta.optString("cover").takeIf { it.isNotBlank() }, meta.getJSONArray("missingImages").let { a -> (0 until a.length()).map { a.getString(it) } }, meta.getLong("bytes"), meta.getLong("createdAt"), progress.optLong("updatedAt"), progress.optInt("chapterIndex"), progress.optDouble("percent").toFloat(), progress.optString("anchor"), progress.optInt("scroll"), progress.optInt("offset"), meta.optInt("parserVersion", 1), meta.optInt("pdfPipelineVersion", 1))
             }.getOrNull()
         }?.sortedByDescending { it.lastReadAt } ?: emptyList()
     }
@@ -66,6 +66,9 @@ class BookRepository(private val context: Context) {
         synchronized(this) {
             val book = booksBlocking().firstOrNull { it.id == id } ?: return@synchronized null
             if (book.parserVersion >= BookParser.INDEX_VERSION || book.format !in setOf("TXT", "MARKDOWN", "PDF")) {
+                return@synchronized book
+            }
+            if (book.format == "PDF" && book.pdfPipelineVersion >= 2) {
                 return@synchronized book
             }
             val index = try {
@@ -104,7 +107,7 @@ class BookRepository(private val context: Context) {
         synchronized(this) { book.dir.parentFile?.deleteRecursively() }
     }
 
-    suspend fun commit(staging: File, parsed: ParsedBook, title: String, format: String, sourceName: String, progress: JSONObject? = null, bodyName: String? = null): Book = withContext(io) {
+    suspend fun commit(staging: File, parsed: ParsedBook, title: String, format: String, sourceName: String, progress: JSONObject? = null, bodyName: String? = null, pdfPipelineVersion: Int = 1): Book = withContext(io) {
         synchronized(this) {
             val id = UUID.randomUUID().toString()
             val folder = File(BookStore.root, id)
@@ -120,7 +123,7 @@ class BookRepository(private val context: Context) {
             val bytes = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
             val missingArray = JSONArray(missing)
             val imageArray = JSONArray(candidates)
-            val meta = JSONObject().put("title", title).put("format", format).put("sourceName", sourceName).put("images", imageArray).put("missingImages", missingArray).put("cover", cover ?: "").put("bytes", bytes).put("createdAt", System.currentTimeMillis()).put("progress", progress ?: JSONObject())
+            val meta = JSONObject().put("title", title).put("format", format).put("sourceName", sourceName).put("images", imageArray).put("missingImages", missingArray).put("cover", cover ?: "").put("bytes", bytes).put("createdAt", System.currentTimeMillis()).put("progress", progress ?: JSONObject()).put("pdfPipelineVersion", pdfPipelineVersion)
             writeIndex(meta, parsed)
             atomicJson(File(folder, "meta.json"), meta)
             booksBlocking().first { it.id == id }
@@ -169,7 +172,7 @@ internal fun importFormat(name: String): String? = when {
 }
 
 class ImportRepository(private val context: Context, private val repository: BookRepository) {
-    suspend fun importSingle(uri: android.net.Uri, beforeCommit: suspend () -> Unit = {}): Book = withContext(Dispatchers.IO) {
+    suspend fun importSingle(uri: android.net.Uri, preservePageLayout: Boolean = false, beforeCommit: suspend () -> Unit = {}): Book = withContext(Dispatchers.IO) {
         runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         val name = queryName(uri)
         val format = importFormat(name) ?: error("仅支持 TXT / Markdown / PDF 文件")
@@ -194,14 +197,14 @@ class ImportRepository(private val context: Context, private val repository: Boo
                     }
                 }
                 val importContext = coroutineContext
-                PdfImporter.import(context, pdf, title, staging, isCancelled = { !importContext.isActive })
+                PdfImporter.import(context, pdf, title, staging, preservePageLayout = preservePageLayout, isCancelled = { !importContext.isActive })
                     .also { pdf.delete() }
             } else {
                 context.contentResolver.openInputStream(uri)?.use { input -> BookParser.parse(input, name, title, staging) } ?: error("无法读取所选文件")
             }
             beforeCommit()
             coroutineContext.ensureActive()
-            repository.commit(staging, parsed, title, format, name)
+            repository.commit(staging, parsed, title, format, name, pdfPipelineVersion = if (format == "PDF") 2 else 1)
         } catch (failure: Throwable) {
             withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { staging.deleteRecursively() }
             throw failure

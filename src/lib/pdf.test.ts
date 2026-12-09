@@ -1,6 +1,6 @@
 import fixtureText from '../test/fixtures/pdf-chapters.html?raw';
 import { describe, expect, it } from 'vitest';
-import { assemblePdfMarkdown, decodePdfImagePage, isPdfChapterHeading, pdfImageRef } from './pdf';
+import { assemblePdfMarkdown, decodePdfImagePage, isPdfChapterHeading, pdfImageRef, pdfImageToCanvas } from './pdf';
 import { splitChapters } from './chapters';
 
 describe('PDF extraction helpers', () => {
@@ -65,5 +65,26 @@ describe('PDF extraction helpers', () => {
     expect(chapters[16].content).toContain('第17章正文开始。');
     expect(chapters[16].content).toContain('第17章正文结束。');
     expect(chapters[17].content).not.toContain('第17章正文开始。');
+  });
+
+  it('decodes RGB 24bpp and 8bpp grayscale PDF image buffers into RGBA canvas pixels', () => {
+    const putCalls: { data: Uint8ClampedArray; width: number; height: number }[] = [];
+    const makeCanvas = () => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+        putImageData: (img: { data: Uint8ClampedArray; width: number; height: number }) => { putCalls.push(img); },
+      }),
+    });
+
+    // RGB 24bpp: 2x1 pixels (red, green)
+    pdfImageToCanvas({ width: 2, height: 1, data: new Uint8Array([255, 0, 0, 0, 255, 0]) }, makeCanvas);
+    expect(Array.from(putCalls[0].data)).toEqual([255, 0, 0, 255, 0, 255, 0, 255]);
+
+    // Grayscale 8bpp: 2x1 pixels (64, 192)
+    pdfImageToCanvas({ width: 2, height: 1, data: new Uint8Array([64, 192]) }, makeCanvas);
+    expect(Array.from(putCalls[1].data)).toEqual([64, 64, 64, 255, 192, 192, 192, 255]);
   });
 });

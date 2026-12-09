@@ -5,59 +5,61 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import coil.compose.SubcomposeAsyncImage
-import coil.request.ImageRequest
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import com.yueye.reader.core.Block
 import com.yueye.reader.core.BlockKind
 import com.yueye.reader.data.Book
 import com.yueye.reader.data.BookRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.withContext
 import java.io.File
-import androidx.compose.foundation.layout.PaddingValues
-
 
 // Bounded, JVM-testable helpers shared by display, save and restore.
 internal fun readerImageDecodeSize(): Pair<Int, Int> = 900 to 1350
@@ -156,7 +158,15 @@ internal fun readerBlockTextOrEmpty(source: File, block: Block): String = runCat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReaderScreen(bookId: String, repo: BookRepository, settings: ReaderSettings, readerMode: Boolean, onModeChange: (Boolean) -> Unit, onBack: () -> Unit, onDeleted: () -> Unit) {
+fun ReaderScreen(
+    bookId: String,
+    repo: BookRepository,
+    settings: ReaderSettings,
+    readerMode: Boolean,
+    onModeChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onDeleted: () -> Unit
+) {
     val context = LocalContext.current
     var loadState by remember(bookId) { mutableStateOf<Pair<Boolean, Book?>>(Pair(true, null)) }
     LaunchedEffect(bookId) {
@@ -172,7 +182,10 @@ fun ReaderScreen(bookId: String, repo: BookRepository, settings: ReaderSettings,
         }
         return
     }
-    if (loaded == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("正在打开书籍…") }; return }
+    if (loaded == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("正在打开书籍…") }
+        return
+    }
     if (loaded.chapters.isEmpty()) {
         Box(Modifier.fillMaxSize().background(colorsFor(settings.theme).background), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
@@ -182,276 +195,624 @@ fun ReaderScreen(bookId: String, repo: BookRepository, settings: ReaderSettings,
         }
         return
     }
+
     val scope = rememberCoroutineScope()
-    var chapterIndex by remember(bookId) { mutableIntStateOf(safeReaderChapterIndex(loaded.chapterIndex, loaded.chapters.size)) }
-    var restored by remember(bookId) { mutableStateOf(false) }
-    val positionTarget = remember(bookId, chapterIndex, readerMode) { ReaderPositionTarget(bookId, chapterIndex, readerMode) }
-    val latestPositionTarget by rememberUpdatedState(positionTarget)
-    // A new chapter/mode starts with a different identity, so collectors are closed
-    // during the very first recomposition, before any old layout event can arrive.
-    var synchronizedTarget by remember(positionTarget) { mutableStateOf<ReaderPositionTarget?>(null) }
-    val positionSynced = readerPositionSynchronized(synchronizedTarget, positionTarget, restored)
-    val listState = rememberLazyListState()
-    val latestChapterBlocks by rememberUpdatedState(loaded.blocks.filter { it.chapter == chapterIndex })
-    var currentBlock by remember(bookId) { mutableIntStateOf(readerProgressBlock(loaded.scroll, latestChapterBlocks.size)) }
-    var currentOffset by remember(bookId) { mutableIntStateOf(0) }
-    // A chapter owns a fresh pager: never inherit the previous chapter's measurements or fling.
-    val pagerState = key(chapterIndex) {
-        rememberPagerState(initialPage = readerRestorePagerPage(currentBlock, latestChapterBlocks.size)) { latestChapterBlocks.size + 2 }
-    }
     val colors = colorsFor(settings.theme)
+    val streamIndex = remember(loaded.id, loaded.chapters, loaded.blocks, loaded.missingImages.size) {
+        BookStreamIndex.build(loaded.chapters, loaded.blocks, loaded.missingImages.size)
+    }
+
+    var chapterIndex by remember(bookId) { mutableIntStateOf(safeReaderChapterIndex(loaded.chapterIndex, loaded.chapters.size)) }
+    var currentBlock by remember(bookId) { mutableIntStateOf(0) }
+    var currentOffset by remember(bookId) { mutableIntStateOf(0) }
+    var restored by remember(bookId) { mutableStateOf(false) }
+    var scrollSyncNonce by remember(bookId) { mutableIntStateOf(0) }
+    var scrollReady by remember(bookId, readerMode, scrollSyncNonce) { mutableStateOf(false) }
+    var pagerJumpToEnd by remember(bookId) { mutableStateOf(false) }
+
+    val listState = rememberLazyListState()
     var showTools by remember { mutableStateOf(false) }
     var showCatalog by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var fullImage by remember { mutableStateOf<Pair<File, String>?>(null) }
+
     val saveMutex = remember { Mutex() }
     var saveRevision by remember(bookId) { mutableLongStateOf(0L) }
     var writtenRevision by remember(bookId) { mutableLongStateOf(0L) }
     var pendingSave by remember { mutableStateOf<Job?>(null) }
     var latestPercent by remember(bookId) { mutableFloatStateOf(loaded.percent.coerceIn(0f, 1f)) }
-    val latestPercentForDisplay by rememberUpdatedState(latestPercent)
-    val chapter = loaded.chapters[chapterIndex]
-    val chapterBlocks = latestChapterBlocks
-    val headerCount = if (loaded.missingImages.isNotEmpty()) 2 else 1
+    var paginatedPageCounter by remember(bookId) { mutableStateOf("") }
 
-    DisposableEffect(positionTarget) {
-        // A delayed save from the previous chapter/mode must not survive this gate.
-        onDispose { pendingSave?.cancel() }
-    }
+    val chapter = loaded.chapters[safeReaderChapterIndex(chapterIndex, loaded.chapters.size)]
+    val chapterBlocks = remember(loaded.id, chapterIndex) { loaded.blocks.filter { it.chapter == chapterIndex } }
 
-    suspend fun saveNow(): Boolean {
-        if (!restored) return true
-        // Old composition closures capture the old gate/target; never save them against new state.
-        if (!readerSaveTargetCurrent(positionTarget, latestPositionTarget, positionSynced)) return false
-        // Capture an immutable snapshot before any suspension. Waiting for the mutex or IO
-        // must never pair a newer chapter index with an older chapter's blocks/offset.
-        val revision = ++saveRevision
-        val currentIndex = chapterIndex
-        val currentBlocks = loaded.blocks.filter { it.chapter == currentIndex }
-        val offset = currentOffset
-        val localBlock = currentBlock.coerceIn(0, currentBlocks.lastIndex.coerceAtLeast(0))
-        return readerPersistUninterruptibly {
-        saveMutex.withLock {
-            if (!readerShouldWriteProgress(revision, writtenRevision)) return@withLock true
-            val anchor = if (currentBlocks.isNotEmpty()) runCatching { repo.text(loaded, currentBlocks[localBlock]) }.getOrDefault("").take(120) else ""
-            val percent = readerProgressPercent(currentIndex, loaded.chapters.size, localBlock, currentBlocks.size)
-            repo.saveProgress(bookId, currentIndex, percent, anchor, localBlock, offset)
-            // The loaded metadata/chapter list is immutable. Re-reading it here used to
-            // restore stale progress and pair it with the newly selected chapter index.
-            writtenRevision = revision
-            latestPercent = percent
-        }
-        true
-        }
-    }
-    fun scheduleSave() {
-        pendingSave?.cancel()
-        pendingSave = scope.launch { delay(500); runCatching { saveNow() } }
-    }
-    suspend fun exitReader() {
-        pendingSave?.cancelAndJoin()
-        val left = runCatching { readerLeaveAfterSave({ saveNow() }, onBack) }.getOrDefault(false)
-        if (!left) android.widget.Toast.makeText(context, "保存阅读进度失败，请重试", android.widget.Toast.LENGTH_LONG).show()
-    }
-    suspend fun goTo(index: Int) {
-        val target = readerChapterSelection(chapterIndex, index, loaded.chapters.size) {
-            showCatalog = false
-            showTools = false
-        }
-        if (target == chapterIndex) return
-        pendingSave?.cancelAndJoin()
-        if (positionSynced) saveNow()
-        synchronizedTarget = null
-        chapterIndex = target
-        currentBlock = 0
-        currentOffset = 0
-        // The recomposed list/pager now owns the new chapter. Scrolling in this same
-        // frame would still use the previous chapter's item/page count.
-    }
+    // Initial anchor restoration from persisted metadata
     LaunchedEffect(bookId) {
-        val restoredChapter = loaded.chapters[safeReaderChapterIndex(loaded.chapterIndex, loaded.chapters.size)]
-        val restoredBlocks = loaded.blocks.filter { it.chapter == restoredChapter.index }
-        // Persisted scroll is chapter-local, independent of heading/missing-image items.
+        val restoredChapter = safeReaderChapterIndex(loaded.chapterIndex, loaded.chapters.size)
+        val restoredBlocks = loaded.blocks.filter { it.chapter == restoredChapter }
         val targetBlock = readerAnchorBlock(loaded.scroll, restoredBlocks, loaded.anchor) { block ->
-            // repo.text is suspend; an explicit try/catch keeps this callback non-inline.
             try { repo.text(loaded, block) } catch (_: Exception) { "" }
         }
-        // Resolve the saved anchor independently of which view is currently mounted.
+        chapterIndex = restoredChapter
         currentBlock = targetBlock.coerceIn(0, restoredBlocks.lastIndex.coerceAtLeast(0))
         currentOffset = loaded.offset.coerceAtLeast(0)
+        latestPercent = readerProgressPercent(restoredChapter, loaded.chapters.size, currentBlock, restoredBlocks.size)
         restored = true
     }
+
     DisposableEffect(settings.keepAwake, context) {
         val window = (context as? android.app.Activity)?.window
         if (settings.keepAwake) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
-    LaunchedEffect(positionTarget, restored) {
-        if (!readerMode) snapshotFlow { pagerState.layoutInfo.visiblePagesInfo.size }.first { it > 0 }
-        if (!restored) return@LaunchedEffect
-        val targetBlock = currentBlock
-        val targetOffset = currentOffset
-        if (!readerMode) {
-            val targetPage = readerRestorePagerPage(targetBlock, chapterBlocks.size)
-            pagerState.scrollToPage(targetPage)
-            if (targetBlock >= 0 && targetBlock < chapterBlocks.size) {
-                snapshotFlow { pagerState.settledPage }.first { it == targetPage }
-            } else {
-                snapshotFlow { pagerState.layoutInfo.visiblePagesInfo }.first { pages ->
-                    pages.any { it.index == 0 } && pages.all { it.index in 0..chapterBlocks.size + 1 }
-                }
+
+    suspend fun saveSnapshotNow(force: Boolean = false): Boolean {
+        if (!restored && !force) return true
+        val revision = ++saveRevision
+        val snapChapter = safeReaderChapterIndex(chapterIndex, loaded.chapters.size)
+        val snapBlocks = loaded.blocks.filter { it.chapter == snapChapter }
+        val snapBlock = currentBlock.coerceIn(0, snapBlocks.lastIndex.coerceAtLeast(0))
+        val snapOffset = currentOffset.coerceAtLeast(0)
+        return readerPersistUninterruptibly {
+            saveMutex.withLock {
+                if (!readerShouldWriteProgress(revision, writtenRevision)) return@withLock true
+                val anchor = if (snapBlocks.isNotEmpty()) {
+                    runCatching { repo.text(loaded, snapBlocks[snapBlock]) }.getOrDefault("").take(120)
+                } else ""
+                val percent = readerProgressPercent(snapChapter, loaded.chapters.size, snapBlock, snapBlocks.size)
+                repo.saveProgress(bookId, snapChapter, percent, anchor, snapBlock, snapOffset)
+                writtenRevision = revision
+                latestPercent = percent
             }
-        } else {
-            val targetItem = readerRestoreItem(targetBlock, chapterBlocks.size, headerCount)
-            listState.scrollToItem(targetItem, targetOffset)
-            // An offset saved with different text metrics can push the requested
-            // item above the viewport. Keep the block and discard that offset.
-            if (targetOffset > 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == targetItem }) {
-                listState.scrollToItem(targetItem)
+            true
+        }
+    }
+
+    fun scheduleSave() {
+        pendingSave?.cancel()
+        pendingSave = scope.launch {
+            delay(500)
+            runCatching { saveSnapshotNow() }
+        }
+    }
+
+    suspend fun exitReader() {
+        pendingSave?.cancelAndJoin()
+        runCatching { saveSnapshotNow(force = true) }
+        onBack()
+    }
+
+    suspend fun goTo(index: Int, toEnd: Boolean = false) {
+        val target = readerChapterSelection(chapterIndex, index, loaded.chapters.size) {
+            showCatalog = false
+            showTools = false
+        }
+        if (target == chapterIndex && !toEnd) {
+            if (readerMode) {
+                currentBlock = 0
+                currentOffset = 0
+                scrollSyncNonce++
             }
-            currentOffset = if (listState.firstVisibleItemIndex == targetItem) listState.firstVisibleItemScrollOffset else 0
+            return
         }
-        synchronizedTarget = positionTarget
+        pendingSave?.cancelAndJoin()
+        runCatching { saveSnapshotNow() }
+        val targetBlocks = loaded.blocks.filter { it.chapter == target }
+        chapterIndex = target
+        currentBlock = if (toEnd && targetBlocks.isNotEmpty()) targetBlocks.lastIndex else 0
+        currentOffset = 0
+        pagerJumpToEnd = toEnd
+        latestPercent = readerProgressPercent(target, loaded.chapters.size, currentBlock, targetBlocks.size)
+        if (readerMode) {
+            scrollReady = false
+            scrollSyncNonce++
+        }
     }
-    LaunchedEffect(listState, bookId, chapterIndex, restored, readerMode, synchronizedTarget) {
-        if (!restored || !readerMode || !positionSynced) return@LaunchedEffect
+
+    // Continuous scroll mode: race-free positioning on initial restore, mode switch, or explicit chapter jump
+    LaunchedEffect(bookId, readerMode, restored, scrollSyncNonce) {
+        if (!restored || !readerMode) return@LaunchedEffect
+        scrollReady = false
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+        val targetItem = streamIndex.itemIndexFor(chapterIndex, currentBlock, currentOffset)
+        val targetOffset = if (currentBlock == 0 && currentOffset == 0) 0 else currentOffset.coerceAtLeast(0)
+        listState.scrollToItem(targetItem, targetOffset)
+        if (targetOffset > 0) {
+            withFrameNanos { }
+            if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetItem }) {
+                listState.scrollToItem(targetItem, 0)
+            }
+        }
+        currentOffset = if (listState.firstVisibleItemIndex == targetItem) listState.firstVisibleItemScrollOffset else 0
+        scrollReady = true
+    }
+
+    // Continuous scroll mode: track cross-chapter scroll position and debounce persist
+    LaunchedEffect(listState, bookId, readerMode, restored, scrollReady) {
+        if (!restored || !readerMode || !scrollReady) return@LaunchedEffect
         scheduleSave()
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }.drop(1).collect { (first, offset) ->
-            val position = readerListPosition(positionSynced, first, offset, headerCount, chapterBlocks.size) ?: return@collect
-            currentBlock = position.block
-            currentOffset = position.offset
-            scheduleSave()
-        }
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .drop(1)
+            .collect { (first, offset) ->
+                val pos = streamIndex.positionAt(first, offset)
+                chapterIndex = pos.chapterIndex
+                currentBlock = pos.localBlockIndex
+                currentOffset = pos.pixelOffset
+                latestPercent = pos.percent
+                scheduleSave()
+            }
     }
-    LaunchedEffect(pagerState, bookId, chapterIndex, restored, readerMode, synchronizedTarget) {
-        if (!restored || readerMode || !positionSynced) return@LaunchedEffect
-        scheduleSave()
-        snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
-            val position = readerPagerPosition(positionSynced, page, chapterBlocks.size) ?: return@collect
-            currentBlock = position.block
-            currentOffset = position.offset
-            scheduleSave()
-        }
-    }
+
     DisposableEffect(bookId) {
         onDispose {
-            // The repository coroutine scope remains alive when navigating back to the library.
+            pendingSave?.cancel()
             val persistScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
-            persistScope.launch(Dispatchers.Main.immediate) { runCatching { saveNow() } }
+            persistScope.launch(Dispatchers.Main.immediate) { runCatching { saveSnapshotNow(force = true) } }
         }
     }
-    BackHandler(showCatalog || showSettings) { showCatalog = false; showSettings = false }
-    BackHandler(!showCatalog && !showSettings) { scope.launch { exitReader() } }
+
+    BackHandler(fullImage != null) { fullImage = null }
+    BackHandler(fullImage == null && (showCatalog || showSettings)) { showCatalog = false; showSettings = false }
+    BackHandler(fullImage == null && !showCatalog && !showSettings) { scope.launch { exitReader() } }
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
-        if (readerMode) LazyColumn(state = listState, modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { showTools = !showTools }) }, contentPadding = PaddingValues(horizontal = 24.dp, vertical = 32.dp)) {
-            item {
-                Text(chapter.title, Modifier.fillMaxWidth().padding(bottom = 28.dp, top = 16.dp), style = settings.bodyStyle().copy(fontSize = (settings.fontSize + 4).sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif))
-            }
-            if (loaded.missingImages.isNotEmpty()) item { Text("⚠ 本书缺少 ${loaded.missingImages.size} 张图片，已保留缺图占位", color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(bottom = 16.dp)) }
-            itemsIndexed(chapterBlocks, key = { _, block -> readerBlockKey(block.chapter, block.index) }) { _, block ->
-                ReaderBlock(block.chapter, block, loaded, settings, onImage = { path, alt -> fullImage = File(loaded.dir, path) to alt })
-            }
-            item { Spacer(Modifier.height(28.dp)); HorizontalDivider(color = colors.text.copy(alpha = 0.1f)); Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(enabled = chapterIndex > 0, onClick = { scope.launch { goTo(chapterIndex - 1) } }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null); Text("上一章") }
-                TextButton(enabled = chapterIndex < loaded.chapters.lastIndex, onClick = { scope.launch { goTo(chapterIndex + 1) } }) { Text("下一章"); Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
-            }; Text("${chapterIndex + 1} / ${loaded.chapters.size} · 全书 ${(latestPercentForDisplay * 100).toInt()}%", Modifier.fillMaxWidth().padding(bottom = 16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 12.sp, color = colors.secondary) }
-        }
-        else HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { showTools = !showTools }) }, contentPadding = PaddingValues(horizontal = 24.dp, vertical = 32.dp)) { page ->
-            when {
-                page == 0 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(chapter.title, style = settings.bodyStyle().copy(fontSize = (settings.fontSize + 4).sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    if (loaded.missingImages.isNotEmpty()) Text("⚠ 本书缺少 ${loaded.missingImages.size} 张图片，已保留缺图占位", color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp))
-                }
-                page == chapterBlocks.size + 1 -> ChapterFooter(chapterIndex, loaded.chapters.size, latestPercentForDisplay, colors, onPrevious = { scope.launch { goTo(chapterIndex - 1) } }, onNext = { scope.launch { goTo(chapterIndex + 1) } })
-                else -> {
-                    val blockIndex = readerPagerBlockAt(page, chapterBlocks.size)
-                    if (blockIndex == null || blockIndex !in chapterBlocks.indices) {
-                        if (chapterBlocks.isEmpty()) ChapterFooter(chapterIndex, loaded.chapters.size, latestPercentForDisplay, colors, onPrevious = { scope.launch { goTo(chapterIndex - 1) } }, onNext = { scope.launch { goTo(chapterIndex + 1) } })
-                        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("正在准备正文…", color = colors.secondary) }
-                    } else Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) { ReaderBlock(chapterIndex, chapterBlocks[blockIndex], loaded, settings, onImage = { path, alt -> fullImage = File(loaded.dir, path) to alt }) }
-                }
-            }
-        }
-        if (showTools) Surface(color = colors.background.copy(alpha = 0.97f), shadowElevation = 4.dp) {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { scope.launch { exitReader() } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回书库") }
-                Column(Modifier.weight(1f)) { Text(loaded.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold); Text(chapter.title, fontSize = 11.sp, maxLines = 1, color = colors.secondary) }
-                IconButton(onClick = { showCatalog = true }) { Icon(Icons.Default.List, "章节目录") }
-                IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.TextFields, "阅读设置") }
-            }
-        }
-        if (showCatalog) {
-            ModalBottomSheet(onDismissRequest = { showCatalog = false }, containerColor = colors.background) {
-                Catalog(loaded, chapterIndex, colors) { scope.launch { goTo(it); showTools = false } }
-            }
-        }
-        if (showSettings) {
-            Dialog(onDismissRequest = { showSettings = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-                Surface(Modifier.fillMaxSize().background(colors.background), color = colors.background) {
-                LazyColumn(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
-                    item {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("阅读设置", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { showSettings = false }) { Text("关闭") }
-                        }
-                    }
-                    item {
-                        Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("字号", Modifier.weight(1f))
-                            IconButton(onClick = { settings.font(-1) }, enabled = settings.fontSize > 14) { Icon(Icons.Default.Remove, "减小字号") }
-                            Text("${settings.fontSize}sp", Modifier.width(56.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            IconButton(onClick = { settings.font(1) }, enabled = settings.fontSize < 30) { Icon(Icons.Default.Add, "增大字号") }
-                        }
-                    }
-                    item {
-                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("行距", Modifier.weight(1f))
-                            IconButton(onClick = { settings.spacing(-0.1f) }, enabled = settings.lineSpacing > 1.3f) { Icon(Icons.Default.Remove, "减小行距") }
-                            Text("%.1f".format(settings.lineSpacing), Modifier.width(56.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            IconButton(onClick = { settings.spacing(0.1f) }, enabled = settings.lineSpacing < 2.5f) { Icon(Icons.Default.Add, "增大行距") }
-                        }
-                    }
-                    item {
-                        Row(Modifier.fillMaxWidth().height(64.dp).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ThemeMode.entries.forEach { mode ->
-                                val label = when (mode) { ThemeMode.DAY -> "日间"; ThemeMode.EYE -> "护眼"; ThemeMode.NIGHT -> "夜间" }
-                                FilterChip(selected = settings.theme == mode, onClick = { settings.updateTheme(mode) }, modifier = Modifier.height(48.dp), label = { Text(label, maxLines = 1) })
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (readerMode) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) { detectTapGestures(onTap = { showTools = !showTools }) },
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp)
+                    ) {
+                        items(streamIndex.items, key = { it.key }) { item ->
+                            when (item) {
+                                is StreamItem.MissingImageBanner -> {
+                                    Text(
+                                        "⚠ 本书缺少 ${item.missingCount} 张图片，已保留缺图占位",
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(bottom = 16.dp)
+                                    )
+                                }
+                                is StreamItem.ChapterHeader -> {
+                                    Column(Modifier.fillMaxWidth().padding(top = if (item.chapterIndex == 0) 8.dp else 28.dp, bottom = 22.dp)) {
+                                        if (item.chapterIndex > 0) {
+                                            HorizontalDivider(
+                                                Modifier.padding(bottom = 24.dp),
+                                                color = colors.text.copy(alpha = 0.12f)
+                                            )
+                                        }
+                                        Text(
+                                            item.title,
+                                            Modifier.fillMaxWidth(),
+                                            style = settings.bodyStyle().copy(
+                                                fontSize = (settings.fontSize + 4).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = FontFamily.Serif
+                                            )
+                                        )
+                                    }
+                                }
+                                is StreamItem.ContentBlock -> {
+                                    val skipTitle = if (item.localBlockIndex == 0 && item.block.kind == BlockKind.HEADING) {
+                                        loaded.chapters.getOrNull(item.chapterIndex)?.title
+                                    } else null
+                                    ReaderBlock(
+                                        chapter = item.chapterIndex,
+                                        block = item.block,
+                                        book = loaded,
+                                        settings = settings,
+                                        skipIfHeadingMatches = skipTitle,
+                                        onImage = { path, alt -> fullImage = File(loaded.dir, path) to alt }
+                                    )
+                                }
+                                is StreamItem.ChapterEnd -> {
+                                    Text(
+                                        if (item.isLastChapter) "—— 全书完 ——" else "—— 第 ${item.chapterIndex + 1} 章完 ——",
+                                        Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                                        textAlign = TextAlign.Center,
+                                        fontSize = 12.sp,
+                                        color = colors.secondary
+                                    )
+                                }
                             }
                         }
                     }
-                    item {
-                        Row(Modifier.fillMaxWidth().height(64.dp).padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("滚动模式", Modifier.weight(1f))
-                            Switch(readerMode, onModeChange)
+                } else {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val skipLeadingHeading = chapterBlocks.firstOrNull()?.kind == BlockKind.HEADING
+                        val pageGroups = remember(
+                            loaded.id,
+                            chapterIndex,
+                            settings.fontSize,
+                            settings.lineSpacing,
+                            maxWidth,
+                            maxHeight,
+                            skipLeadingHeading
+                        ) {
+                            paginateChapterBlocks(
+                                blocks = chapterBlocks,
+                                fontSizeSp = settings.fontSize,
+                                lineSpacing = settings.lineSpacing,
+                                viewportHeightDp = maxHeight.value,
+                                viewportWidthDp = maxWidth.value,
+                                skipLeadingHeading = skipLeadingHeading
+                            )
                         }
-                    }
-                    item {
-                        Row(Modifier.fillMaxWidth().height(64.dp).padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("屏幕常亮", Modifier.weight(1f))
-                            Switch(settings.keepAwake, settings::setAwake)
+                        val contentPageCount = pageGroups.size.coerceAtLeast(1)
+                        val totalPagerPages = contentPageCount + 1
+                        val pagerState = key(loaded.id, chapterIndex, contentPageCount) {
+                            val initial = if (pagerJumpToEnd) {
+                                contentPageCount - 1
+                            } else {
+                                pageIndexForBlock(pageGroups, currentBlock).coerceIn(0, contentPageCount - 1)
+                            }
+                            rememberPagerState(initialPage = initial) { totalPagerPages }
+                        }
+                        var pagerReady by remember(loaded.id, chapterIndex, contentPageCount) { mutableStateOf(false) }
+
+                        LaunchedEffect(loaded.id, chapterIndex, contentPageCount, restored) {
+                            if (!restored) return@LaunchedEffect
+                            pagerReady = false
+                            snapshotFlow { pagerState.layoutInfo.visiblePagesInfo.size }.first { it > 0 }
+                            val targetPage = if (pagerJumpToEnd) {
+                                pagerJumpToEnd = false
+                                contentPageCount - 1
+                            } else {
+                                pageIndexForBlock(pageGroups, currentBlock).coerceIn(0, contentPageCount - 1)
+                            }
+                            if (pagerState.currentPage != targetPage) {
+                                pagerState.scrollToPage(targetPage)
+                            }
+                            val activePage = pagerState.currentPage.coerceIn(0, contentPageCount - 1)
+                            paginatedPageCounter = "第 ${chapterIndex + 1}/${loaded.chapters.size} 章 · 第 ${activePage + 1}/$contentPageCount 页"
+                            pagerReady = true
+                        }
+
+                        LaunchedEffect(pagerState, loaded.id, chapterIndex, contentPageCount, restored, pagerReady) {
+                            if (!restored || !pagerReady) return@LaunchedEffect
+                            scheduleSave()
+                            snapshotFlow { pagerState.settledPage }.drop(1).collect { settled ->
+                                if (settled in 0 until contentPageCount) {
+                                    val firstBlock = firstBlockOfPage(pageGroups, settled) ?: 0
+                                    currentBlock = firstBlock
+                                    currentOffset = 0
+                                    latestPercent = readerProgressPercent(
+                                        chapterIndex,
+                                        loaded.chapters.size,
+                                        firstBlock,
+                                        chapterBlocks.size
+                                    )
+                                    paginatedPageCounter = "第 ${chapterIndex + 1}/${loaded.chapters.size} 章 · 第 ${settled + 1}/$contentPageCount 页"
+                                    scheduleSave()
+                                } else {
+                                    paginatedPageCounter = "第 ${chapterIndex + 1}/${loaded.chapters.size} 章 · 章尾"
+                                }
+                            }
+                        }
+
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(chapterIndex, contentPageCount) {
+                                    detectTapGestures { offset ->
+                                        when (resolveTapZone(offset.x, size.width.toFloat())) {
+                                            TapZone.CENTER -> showTools = !showTools
+                                            TapZone.PREVIOUS -> {
+                                                showTools = false
+                                                scope.launch {
+                                                    if (pagerState.currentPage > 0) {
+                                                        pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                                                    } else if (chapterIndex > 0) {
+                                                        goTo(chapterIndex - 1, toEnd = true)
+                                                    }
+                                                }
+                                            }
+                                            TapZone.NEXT -> {
+                                                showTools = false
+                                                scope.launch {
+                                                    if (pagerState.currentPage < contentPageCount - 1) {
+                                                        pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                                                    } else if (chapterIndex < loaded.chapters.lastIndex) {
+                                                        goTo(chapterIndex + 1, toEnd = false)
+                                                    } else if (pagerState.currentPage < totalPagerPages - 1) {
+                                                        pagerState.animateScrollToPage(totalPagerPages - 1)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                            contentPadding = PaddingValues(0.dp)
+                        ) { page ->
+                            if (page >= contentPageCount) {
+                                Box(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp)) {
+                                    ChapterFooter(
+                                        index = chapterIndex,
+                                        count = loaded.chapters.size,
+                                        percent = latestPercent,
+                                        colors = colors,
+                                        onPrevious = { scope.launch { goTo(chapterIndex - 1, toEnd = false) } },
+                                        onNext = { scope.launch { goTo(chapterIndex + 1, toEnd = false) } }
+                                    )
+                                }
+                            } else {
+                                val group = pageGroups.getOrNull(page).orEmpty()
+                                Column(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 24.dp, vertical = 14.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = if (group.size == 1 && chapterBlocks.getOrNull(group[0])?.kind == BlockKind.IMAGE) {
+                                        Arrangement.Center
+                                    } else {
+                                        Arrangement.Top
+                                    }
+                                ) {
+                                    if (page == 0) {
+                                        Text(
+                                            chapter.title,
+                                            Modifier.fillMaxWidth().padding(bottom = 18.dp, top = 4.dp),
+                                            style = settings.bodyStyle().copy(
+                                                fontSize = (settings.fontSize + 4).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = FontFamily.Serif
+                                            )
+                                        )
+                                        if (loaded.missingImages.isNotEmpty() && chapterIndex == 0) {
+                                            Text(
+                                                "⚠ 本书缺少 ${loaded.missingImages.size} 张图片，已保留缺图占位",
+                                                color = MaterialTheme.colorScheme.error,
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.padding(bottom = 12.dp)
+                                            )
+                                        }
+                                    }
+                                    if (group.isEmpty()) {
+                                        Text("本章暂无内容", color = colors.secondary, modifier = Modifier.padding(top = 24.dp))
+                                    } else {
+                                        for (localIdx in group) {
+                                            val block = chapterBlocks.getOrNull(localIdx) ?: continue
+                                            val skipTitle = if (localIdx == 0 && block.kind == BlockKind.HEADING) chapter.title else null
+                                            ReaderBlock(
+                                                chapter = chapterIndex,
+                                                block = block,
+                                                book = loaded,
+                                                settings = settings,
+                                                skipIfHeadingMatches = skipTitle,
+                                                onImage = { path, alt -> fullImage = File(loaded.dir, path) to alt }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+            }
+
+            // Dedicated footer bar so text never overlaps page numbers or system navigation bar
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val statusText = if (readerMode) {
+                    "${chapter.title} · 第 ${chapterIndex + 1}/${loaded.chapters.size} 章 · 全书 ${(latestPercent * 100).toInt()}%"
+                } else {
+                    paginatedPageCounter.ifBlank { "第 ${chapterIndex + 1}/${loaded.chapters.size} 章" }
+                }
+                Text(
+                    statusText,
+                    color = colors.secondary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (showTools) {
+            Surface(color = colors.background.copy(alpha = 0.97f), shadowElevation = 4.dp) {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { scope.launch { exitReader() } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回书库") }
+                    Column(Modifier.weight(1f)) {
+                        Text(loaded.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        Text(chapter.title, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.secondary)
+                    }
+                    IconButton(onClick = { showCatalog = true }) { Icon(Icons.AutoMirrored.Filled.List, "章节目录") }
+                    IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.TextFields, "阅读设置") }
+                }
+            }
+        }
+
+        if (showCatalog) {
+            ModalBottomSheet(onDismissRequest = { showCatalog = false }, containerColor = colors.background) {
+                Catalog(loaded, chapterIndex, colors) { target ->
+                    scope.launch { goTo(target, toEnd = false) }
+                }
+            }
+        }
+
+        if (showSettings) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+            ModalBottomSheet(
+                onDismissRequest = { showSettings = false },
+                sheetState = sheetState,
+                containerColor = colors.background,
+                scrimColor = Color.Black.copy(alpha = 0.25f)
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 8.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("阅读设置", Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = colors.text)
+                        TextButton(onClick = { showSettings = false }) { Text("完成") }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("阅读模式", Modifier.weight(1f), color = colors.text)
+                        ReadingModeSegmentedControl(
+                            scrollMode = readerMode,
+                            onSelect = { next ->
+                                if (next != readerMode) {
+                                    scope.launch {
+                                        pendingSave?.cancelAndJoin()
+                                        runCatching { saveSnapshotNow() }
+                                        onModeChange(next)
+                                        if (next) scrollSyncNonce++
+                                    }
+                                }
+                            },
+                            modifier = Modifier.width(210.dp)
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("字号", Modifier.weight(1f), color = colors.text)
+                        IconButton(onClick = { settings.font(-1) }, enabled = canDecreaseFontSize(settings.fontSize)) {
+                            Icon(Icons.Default.Remove, "减小字号")
+                        }
+                        Text("${settings.fontSize}sp", Modifier.width(56.dp), textAlign = TextAlign.Center, color = colors.text)
+                        IconButton(onClick = { settings.font(1) }, enabled = canIncreaseFontSize(settings.fontSize)) {
+                            Icon(Icons.Default.Add, "增大字号")
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("行距", Modifier.weight(1f), color = colors.text)
+                        IconButton(onClick = { settings.spacing(-0.1f) }, enabled = canDecreaseLineSpacing(settings.lineSpacing)) {
+                            Icon(Icons.Default.Remove, "减小行距")
+                        }
+                        Text("%.1f".format(settings.lineSpacing), Modifier.width(56.dp), textAlign = TextAlign.Center, color = colors.text)
+                        IconButton(onClick = { settings.spacing(0.1f) }, enabled = canIncreaseLineSpacing(settings.lineSpacing)) {
+                            Icon(Icons.Default.Add, "增大行距")
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            val label = when (mode) { ThemeMode.DAY -> "日间"; ThemeMode.EYE -> "护眼"; ThemeMode.NIGHT -> "夜间" }
+                            FilterChip(
+                                selected = settings.theme == mode,
+                                onClick = { settings.updateTheme(mode) },
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                label = { Text(label, maxLines = 1) }
+                            )
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("屏幕常亮", Modifier.weight(1f), color = colors.text)
+                        Switch(settings.keepAwake, settings::setAwake)
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
     }
-    if (!readerMode) {
-        val chapterCounter = "${chapterIndex + 1} / ${loaded.chapters.size}"
-        val pageCounter = readerPagerBlockAt(pagerState.currentPage, chapterBlocks.size)
-            ?.takeIf { it in chapterBlocks.indices }
-            ?.let { "${it + 1} / ${chapterBlocks.size}" }
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Text(
-                if (pageCounter == null) chapterCounter else "$chapterCounter · $pageCounter",
-                color = colors.secondary,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(bottom = 8.dp)
+
+    fullImage?.let { (file, alt) ->
+        ZoomableImageLightbox(file = file, alt = alt, onDismiss = { fullImage = null })
+    }
+}
+
+@Composable
+private fun ZoomableImageLightbox(file: File, alt: String, onDismiss: () -> Unit) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        var scale by remember(file) { mutableFloatStateOf(1f) }
+        var offset by remember(file) { mutableStateOf(Offset.Zero) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.94f))
+                .pointerInput(file) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val nextScale = (scale * zoom).coerceIn(1f, 4f)
+                        scale = nextScale
+                        offset = if (nextScale <= 1.01f) {
+                            Offset.Zero
+                        } else {
+                            val maxX = size.width * (nextScale - 1f) / 2f
+                            val maxY = size.height * (nextScale - 1f) / 2f
+                            Offset(
+                                x = (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                y = (offset.y + pan.y).coerceIn(-maxY, maxY)
+                            )
+                        }
+                    }
+                }
+                .pointerInput(file) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            if (scale > 1.05f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            } else {
+                                scale = 2.5f
+                            }
+                        }
+                    )
+                }
+        ) {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(LocalContext.current).data(file).build(),
+                contentDescription = alt,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        translationX = offset.x,
+                        translationY = offset.y
+                    ),
+                loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color.White) } },
+                error = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("⚠ 图片加载失败", color = Color.White) } }
             )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(12.dp)
+                    .size(48.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
+            ) {
+                Icon(Icons.Default.Close, contentDescription = "关闭大图", tint = Color.White)
+            }
+            if (alt.isNotBlank()) {
+                Text(
+                    "$alt · 双指缩放 ${"%.1f".format(scale)}x",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 16.dp)
+                )
+            }
         }
     }
-    fullImage?.let { (file, alt) -> Dialog(onDismissRequest = { fullImage = null }) { SampledImage(file, alt, Modifier.fillMaxWidth().heightIn(max = 600.dp), colors.background) } }
 }
 
 @Composable
@@ -466,62 +827,134 @@ private fun ChapterFooter(index: Int, count: Int, percent: Float, colors: Reader
 }
 
 @Composable
-private fun ReaderBlock(chapter: Int, block: Block, book: Book, settings: ReaderSettings, onImage: (String, String) -> Unit) {
+private fun ReaderBlock(
+    chapter: Int,
+    block: Block,
+    book: Book,
+    settings: ReaderSettings,
+    skipIfHeadingMatches: String? = null,
+    onImage: (String, String) -> Unit
+) {
     var text by remember(chapter, block.index) { mutableStateOf("") }
     LaunchedEffect(chapter, book.source().path, block.index) {
         text = withContext(Dispatchers.IO) { readerBlockTextOrEmpty(book.source(), block) }
-        if (text.isEmpty() && block.kind != BlockKind.RULE) text = READER_BLOCK_READ_ERROR
+        if (text.isEmpty() && block.kind != BlockKind.RULE && block.kind != BlockKind.IMAGE) {
+            text = READER_BLOCK_READ_ERROR
+        }
     }
     val colors = colorsFor(settings.theme)
     when (block.kind) {
-        BlockKind.HEADING -> Text(text, Modifier.padding(top = 16.dp, bottom = 16.dp), style = settings.bodyStyle().copy(fontWeight = FontWeight.Bold, fontSize = (settings.fontSize + 2).sp))
+        BlockKind.HEADING -> {
+            if (skipIfHeadingMatches != null && text.trim() == skipIfHeadingMatches.trim()) return
+            if (text.isNotBlank()) {
+                Text(
+                    text,
+                    Modifier.padding(top = 16.dp, bottom = 16.dp),
+                    style = settings.bodyStyle().copy(fontWeight = FontWeight.Bold, fontSize = (settings.fontSize + 2).sp)
+                )
+            }
+        }
         BlockKind.IMAGE -> {
             val path = block.imagePath
-            if (path == null || !File(book.dir, path).isFile) Surface(Modifier.fillMaxWidth().padding(vertical = 12.dp), shape = RoundedCornerShape(8.dp), color = colors.surface) { Text("⚠ 图片不可用：${block.imageAlt ?: path ?: "未知"}（${path ?: "路径无效"}）", Modifier.padding(16.dp), fontSize = 13.sp, color = colors.secondary) } else SampledImage(File(book.dir, path), block.imageAlt ?: "插图", Modifier.fillMaxWidth().padding(vertical = 12.dp).clip(RoundedCornerShape(6.dp)), colors.background) { onImage(path, block.imageAlt ?: "插图") }
+            if (path == null || !File(book.dir, path).isFile) {
+                Surface(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = colors.surface
+                ) {
+                    Text(
+                        "⚠ 图片不可用：${block.imageAlt ?: path ?: "未知"}（${path ?: "路径无效"}）",
+                        Modifier.padding(16.dp),
+                        fontSize = 13.sp,
+                        color = colors.secondary
+                    )
+                }
+            } else {
+                SampledImage(
+                    file = File(book.dir, path),
+                    alt = block.imageAlt ?: "插图",
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).clip(RoundedCornerShape(6.dp)),
+                    background = colors.background
+                ) { onImage(path, block.imageAlt ?: "插图") }
+            }
         }
         BlockKind.RULE -> HorizontalDivider(Modifier.padding(vertical = 20.dp), color = colors.text.copy(alpha = 0.15f))
-        BlockKind.QUOTE -> Surface(color = colors.accent.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) { Text(text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = settings.bodyStyle()) }
-        BlockKind.PARAGRAPH -> Text(text, Modifier.fillMaxWidth().padding(bottom = 10.dp), style = settings.bodyStyle())
+        BlockKind.QUOTE -> Surface(color = colors.accent.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Text(text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = settings.bodyStyle())
+        }
+        BlockKind.PARAGRAPH -> Text(text, Modifier.fillMaxWidth().padding(bottom = 12.dp), style = settings.bodyStyle())
     }
 }
 
 @Composable
-private fun SampledImage(file: File, alt: String, modifier: Modifier, background: androidx.compose.ui.graphics.Color, onClick: (() -> Unit)? = null) {
+private fun SampledImage(
+    file: File,
+    alt: String,
+    modifier: Modifier,
+    background: Color,
+    onClick: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val (width, height) = readerImageDecodeSize()
     val click = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     if (!file.isFile) {
-        Box(modifier.fillMaxWidth().height(80.dp).background(background), contentAlignment = Alignment.Center) { Text("⚠ 图片文件不存在：$alt", Modifier.padding(20.dp), fontSize = 12.sp) }
+        Box(modifier.fillMaxWidth().height(80.dp).background(background), contentAlignment = Alignment.Center) {
+            Text("⚠ 图片文件不存在：$alt", Modifier.padding(20.dp), fontSize = 12.sp)
+        }
         return
     }
-    Box(modifier.heightIn(min = 80.dp).then(click).background(background), contentAlignment = Alignment.Center) {
-        // AsyncImage owns the decoded bitmap and releases it when the lazy item is
-        // disposed. Do not copy its drawable into an unowned, never-recycled Bitmap.
+    Box(
+        modifier
+            .heightIn(min = 64.dp, max = 460.dp)
+            .then(click)
+            .background(background),
+        contentAlignment = Alignment.Center
+    ) {
         SubcomposeAsyncImage(
             model = ImageRequest.Builder(context).data(file).size(width, height).build(),
             contentDescription = alt,
-            contentScale = ContentScale.FillWidth,
-            modifier = Modifier.fillMaxWidth(),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
             loading = { Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) } },
             error = { Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { Text("⚠ 图片加载失败 / 格式不支持", Modifier.padding(20.dp), fontSize = 12.sp) } }
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Catalog(book: Book, current: Int, colors: ReaderColors, onSelect: (Int) -> Unit) {
     var query by remember { mutableStateOf("") }
     val filtered = book.chapters.filter { it.title.contains(query, true) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-        Text("章节目录 · ${book.chapters.size} 章", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        OutlinedTextField(value = query, onValueChange = { query = it }, Modifier.fillMaxWidth().padding(vertical = 12.dp), placeholder = { Text("搜索章节") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp)) {
+        Text("章节目录 · ${book.chapters.size} 章", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.text)
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            placeholder = { Text("搜索章节") },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            singleLine = true
+        )
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
             itemsIndexed(filtered, key = { _, c -> c.index }) { _, chapter ->
-                Surface(color = if (chapter.index == current) colors.surface else androidx.compose.ui.graphics.Color.Transparent, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().clickable { onSelect(chapter.index) }) {
+                Surface(
+                    color = if (chapter.index == current) colors.surface else Color.Transparent,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { onSelect(chapter.index) }
+                ) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (chapter.index == current) "✓" else "${chapter.index + 1}", Modifier.width(40.dp), fontSize = 12.sp, color = if (chapter.index == current) colors.accent else colors.secondary)
-                        Text(chapter.title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (chapter.index == current) colors.accent else colors.text)
+                        Text(
+                            if (chapter.index == current) "✓" else "${chapter.index + 1}",
+                            Modifier.width(40.dp),
+                            fontSize = 12.sp,
+                            color = if (chapter.index == current) colors.accent else colors.secondary
+                        )
+                        Text(
+                            chapter.title,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (chapter.index == current) colors.accent else colors.text
+                        )
                     }
                 }
             }

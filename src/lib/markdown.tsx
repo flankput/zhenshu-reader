@@ -33,15 +33,21 @@ export function extractImages(markdown: string): ReaderImage[] {
   return images;
 }
 
+export function unescapeMarkdown(text: string): string {
+  return text.replace(/\\([\\`*_\[\]<>!#])/g, '$1');
+}
+
 function inline(text: string, onImage: (image: ReaderImage) => void, onImageError: (src: string) => void, retryKey: number): ReactNode[] {
-  const token = /(!\[[^\]]*\]\([^\s)]+\)|<img\b[^>]*>|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/gi;
+  const token = /(\\[\\`*_\[\]<>!#]|!\[[^\]]*\]\([^\s)]+\)|<img\b[^>]*>|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/gi;
   const nodes: ReactNode[] = [];
   let cursor = 0;
   for (const match of text.matchAll(token)) {
     const index = match.index ?? 0;
-    if (index > cursor) nodes.push(text.slice(cursor, index));
+    if (index > cursor) nodes.push(unescapeMarkdown(text.slice(cursor, index)));
     const value = match[0];
-    if (value.startsWith('![') || value.startsWith('<img')) {
+    if (value.length === 2 && value[0] === '\\') {
+      nodes.push(value[1]);
+    } else if (value.startsWith('![') || value.startsWith('<img')) {
       const image = extractImages(value)[0];
       if (image) {
         nodes.push(<button key={index} type="button" className="reader-md-image" aria-label={`查看插图：${image.alt}`} onClick={() => onImage(image)}>
@@ -49,16 +55,16 @@ function inline(text: string, onImage: (image: ReaderImage) => void, onImageErro
         </button>);
       }
     } else if (value.startsWith('`')) nodes.push(<code key={index}>{value.slice(1, -1)}</code>);
-    else if (value.startsWith('**')) nodes.push(<strong key={index}>{value.slice(2, -2)}</strong>);
-    else if (value.startsWith('*')) nodes.push(<em key={index}>{value.slice(1, -1)}</em>);
+    else if (value.startsWith('**')) nodes.push(<strong key={index}>{unescapeMarkdown(value.slice(2, -2))}</strong>);
+    else if (value.startsWith('*')) nodes.push(<em key={index}>{unescapeMarkdown(value.slice(1, -1))}</em>);
     else {
       const link = /\[([^\]]+)\]\(([^)]+)\)/.exec(value);
-      if (link && /^https?:\/\//i.test(link[2])) nodes.push(<a key={index} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>);
-      else nodes.push(value);
+      if (link && /^https?:\/\//i.test(link[2])) nodes.push(<a key={index} href={link[2]} target="_blank" rel="noreferrer">{unescapeMarkdown(link[1])}</a>);
+      else nodes.push(unescapeMarkdown(value));
     }
     cursor = index + value.length;
   }
-  if (cursor < text.length) nodes.push(text.slice(cursor));
+  if (cursor < text.length) nodes.push(unescapeMarkdown(text.slice(cursor)));
   return nodes;
 }
 

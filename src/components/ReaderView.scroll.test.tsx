@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { ReaderView } from './ReaderView';
 import type { Book, ReadingSettings } from '../types';
 
-const settings: ReadingSettings = { theme: 'day', fontSize: 20, lineHeight: 1.75, keepAwake: false };
+const settings: ReadingSettings = { theme: 'day', fontSize: 20, lineHeight: 1.75, keepAwake: false, readerMode: 'paginated' };
 function makeBook(): Book {
   return { id: 'scroll-book', title: '滚动测试', author: '本地', format: 'txt', source: 'drive', content: Array.from({ length: 18 }, (_, index) => `第 ${index + 1} 章\n正文 ${index + 1}`).join('\n\n'), progress: 0, currentChapter: 1, addedAt: 0 };
 }
@@ -67,4 +67,29 @@ it("restores and saves long scroll books without loading lazy offscreen images",
   images.forEach(image => Object.defineProperty(image, "complete", { configurable: true, value: false }));
   await waitFor(() => expect(JSON.parse(localStorage.getItem("yueye:reader:scroll-book")!).chapterId).toBe("chapter-25"));
   expect(images.some(image => image.getAttribute("src")?.startsWith("blob:"))).toBe(false);
+});
+
+it('toggles the toolbar when clicking body paragraph text without selecting text', () => {
+  render(<ReaderView book={makeBook()} settings={settings} onSettingsChange={vi.fn()} onBack={vi.fn()} />);
+  expect(screen.getByTestId('reader-toolbar')).not.toBeVisible();
+  fireEvent.click(screen.getByText('正文 1'));
+  expect(screen.getByTestId('reader-toolbar')).toBeVisible();
+});
+
+it('releases pendingImages after 300ms timeout so stalled images never block scroll saving', async () => {
+  const book = makeBook();
+  book.content = Array.from({ length: 18 }, (_, index) => `第 ${index + 1} 章\n正文 ${index + 1}\n\n![图](images/fog-lamp.svg)`).join('\n\n');
+  const { container } = render(<ReaderView book={book} settings={{ ...settings, readerMode: 'scroll' }} onSettingsChange={vi.fn()} onBack={vi.fn()} />);
+  const images = Array.from(container.querySelectorAll('img'));
+  images.forEach((img) => Object.defineProperty(img, 'complete', { configurable: true, value: false }));
+  // Re-trigger mode switch to enter pendingImages with incomplete images
+  fireEvent.click(screen.getByRole('button', { name: '显示阅读工具栏' }));
+  fireEvent.click(screen.getByRole('button', { name: '分页' }));
+  fireEvent.click(screen.getByRole('button', { name: '显示阅读工具栏' }));
+  fireEvent.click(screen.getByRole('button', { name: '滚动' }));
+  const content = screen.getByTestId('reader-content');
+  await waitFor(() => {
+    mockScroll(content, 1300);
+    expect(JSON.parse(localStorage.getItem('yueye:reader:scroll-book') ?? '{}').chapterId).toBe('chapter-18');
+  }, { timeout: 1500 });
 });

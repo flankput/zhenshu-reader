@@ -35,6 +35,19 @@ describe('Markdown', () => {
     fireEvent.error(container.querySelector('img')!);
     expect(onImageError).toHaveBeenCalledWith('images/missing.svg');
   });
+
+  it('unescapes backslash-escaped punctuation without leaking visible backslashes', () => {
+    render(
+      <Markdown
+        content={'注意\\! \\[注1\\] \\*星号\\* \\_下划线\\_ \\`代码\\` \\> 引用 \\#标签'}
+        onImage={vi.fn()}
+        onImageError={vi.fn()}
+      />,
+    );
+    const paragraph = screen.getByText('注意! [注1] *星号* _下划线_ `代码` > 引用 #标签');
+    expect(paragraph.tagName).toBe('P');
+    expect(paragraph.textContent).not.toContain('\\');
+  });
 });
 
 describe('sample books', () => {

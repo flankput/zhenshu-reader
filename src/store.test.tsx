@@ -15,7 +15,7 @@ describe('LibraryProvider', () => {
     await waitFor(() => expect(first.result.current.loading).toBe(false));
     act(() => {
       first.result.current.mergeBooks([book('a')]);
-      first.result.current.setSettings({ theme: 'night', fontSize: 22, lineHeight: 2.2, keepAwake: true });
+      first.result.current.setSettings({ theme: 'night', fontSize: 22, lineHeight: 2.2, keepAwake: true, readerMode: 'scroll' });
       first.result.current.updateProgress('a', 42, 3);
     });
     first.unmount();
@@ -23,7 +23,7 @@ describe('LibraryProvider', () => {
     const second = renderHook(() => useLibrary(), { wrapper });
     await waitFor(() => expect(second.result.current.loading).toBe(false));
     expect(second.result.current.books[0]).toMatchObject({ id: 'a', progress: 42, currentChapter: 3 });
-    expect(second.result.current.settings).toEqual({ theme: 'night', fontSize: 22, lineHeight: 2.2, keepAwake: true });
+    expect(second.result.current.settings).toEqual({ theme: 'night', fontSize: 22, lineHeight: 2.2, keepAwake: true, readerMode: 'scroll' });
   });
 
   it('updates a duplicate source without losing its reading position', async () => {
@@ -48,7 +48,14 @@ describe('LibraryProvider', () => {
     expect(localStorage.getItem('yueye:reader:a')).toBeNull();
     act(() => result.current.clearData());
     expect(result.current.cleared).toBe(true);
-    expect(result.current.settings).toEqual({ theme: 'day', fontSize: 18, lineHeight: 1.9, keepAwake: false });
+    expect(result.current.settings).toEqual({ theme: 'day', fontSize: 18, lineHeight: 1.9, keepAwake: false, readerMode: 'paginated' });
+  });
+
+  it('migrates legacy yueye:reader-mode into ReadingSettings on startup', async () => {
+    localStorage.setItem('yueye:reader-mode', 'scroll');
+    const { result } = renderHook(() => useLibrary(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.settings.readerMode).toBe('scroll');
   });
 
   it('falls back safely when stored JSON is corrupt', async () => {

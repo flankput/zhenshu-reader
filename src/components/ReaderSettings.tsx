@@ -10,6 +10,10 @@ const themeOptions = [
   { value: 'sepia', label: '护眼 · 淡米', testId: 'reader-theme-sepia' },
   { value: 'night', label: '夜间 · 深灰', testId: 'reader-theme-night' },
 ] as const;
+const modeOptions = [
+  { value: 'paginated', label: '左右分页', testId: 'reader-settings-mode-paginated' },
+  { value: 'scroll', label: '上下滚动', testId: 'reader-settings-mode-scroll' },
+] as const;
 
 export function ReaderSettings({ settings, onChange, onReset, onClose }: {
   settings: ReadingSettings;
@@ -44,6 +48,12 @@ export function ReaderSettings({ settings, onChange, onReset, onClose }: {
             <legend>主题</legend>
             <div className="reader-segmented reader-theme-options">
               {themeOptions.map((option) => <button key={option.value} type="button" aria-pressed={settings.theme === option.value} onClick={() => patch({ theme: option.value })} data-testid={option.testId}>{settings.theme === option.value ? '✓ ' : ''}{option.label}</button>)}
+            </div>
+          </fieldset>
+          <fieldset className="reader-setting-group">
+            <legend>阅读模式</legend>
+            <div className="reader-segmented reader-segmented-two">
+              {modeOptions.map((option) => <button key={option.value} type="button" aria-pressed={settings.readerMode === option.value} onClick={() => patch({ readerMode: option.value })} data-testid={option.testId}>{settings.readerMode === option.value ? '✓ ' : ''}{option.label}</button>)}
             </div>
           </fieldset>
           <div className="reader-setting-row">

@@ -43,12 +43,11 @@ class PdfBoxTextPagesTest {
                 BookParser.parse(it, "pdf-rendered.md", "Test", temporary.newFolder())
             }
             assertEquals(22, parsed.images.size)
-            // Standard Helvetica cannot encode the Chinese chapter headings. This real
-            // PDFBox fixture verifies extracted text and page order; PdfPagesTest covers
-            // Chinese chapter detection with the same Markdown/BookParser path.
-            assertEquals(1, parsed.chapters.size)
-            assertEquals("Test", parsed.chapters.single().title)
-            assertEquals(0, parsed.chapters.single().index)
+            // English Chapter headings are now recognized in 0.2.1 while keeping page order.
+            assertTrue(parsed.chapters.size >= 20)
+            assertEquals("Chapter 1 Title", parsed.chapters.first().title)
+            assertEquals(0, parsed.chapters.first().index)
+            assertTrue(parsed.chapters.any { it.title == "Chapter 20 Title" })
             val imageBlocks = parsed.blocks.filter { it.kind == BlockKind.IMAGE }
             assertEquals((0..21).map { PdfPages.pagePath(it + 1) }, imageBlocks.map { it.imagePath })
         } }

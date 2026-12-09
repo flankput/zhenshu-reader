@@ -51,7 +51,15 @@ object BookParser {
     }
 
     const val MAX_BODY_BYTES = 12L * 1024 * 1024
-    const val INDEX_VERSION = 3
+    const val INDEX_VERSION = 4
+
+    data class StructuredChapter(val title: String, val blocks: List<StructuredBlock>)
+    sealed class StructuredBlock {
+        data class Paragraph(val text: String) : StructuredBlock()
+        data class Image(val path: String, val alt: String) : StructuredBlock()
+        data class Quote(val text: String) : StructuredBlock()
+        data object Rule : StructuredBlock()
+    }
     private class LimitedInput(private val input: InputStream) : InputStream() {
         var total = 0L
         override fun read(): Int { val b = input.read(); if (b >= 0) { total++; check(total <= MAX_BODY_BYTES) { "正文超过 12 MiB 单文件限制" } }; return b }
@@ -115,6 +123,117 @@ object BookParser {
 
     internal fun reindex(source: File, title: String, markdown: Boolean): ParsedBook =
         index(source, title, markdown, Charsets.UTF_16LE.name())
+
+    /**
+     * Writes pre-structured chapters/blocks directly into BOM + UTF-16LE source.txt
+     * without Markdown escaping or duplicate HEADING blocks.
+     */
+    fun writeStructured(
+        chaptersSpec: List<StructuredChapter>,
+        fallbackTitle: String,
+        destination: File
+    ): ParsedBook {
+        require(chaptersSpec.isNotEmpty()) { "正文为空，未导入" }
+        val normalized = File.createTempFile("source-", ".tmp", destination)
+        val chapters = mutableListOf<Chapter>()
+        val blocks = mutableListOf<Block>()
+        val images = linkedSetOf<String>()
+        var position = 0L
+        var utf8Bytes = 0L
+
+        fun checkLimit(chunk: String) {
+            utf8Bytes += chunk.toByteArray(Charsets.UTF_8).size + 1L
+            check(utf8Bytes <= MAX_BODY_BYTES) { "正文超过 12 MiB 单文件限制" }
+        }
+
+        try {
+            Files.newOutputStream(normalized.toPath()).use { raw ->
+                raw.write(byteArrayOf(0xff.toByte(), 0xfe.toByte()))
+                OutputStreamWriter(raw, Charsets.UTF_16LE).use { out ->
+                    for (spec in chaptersSpec) {
+                        val chapterIndex = chapters.size
+                        val chapterStart = position
+                        val blockStart = blocks.size
+                        for (block in spec.blocks) {
+                            when (block) {
+                                is StructuredBlock.Paragraph, is StructuredBlock.Quote -> {
+                                    val kind = if (block is StructuredBlock.Quote) BlockKind.QUOTE else BlockKind.PARAGRAPH
+                                    val rawText = when (block) {
+                                        is StructuredBlock.Paragraph -> block.text
+                                        is StructuredBlock.Quote -> block.text
+                                        else -> ""
+                                    }.replace("\r\n", "\n").replace('\r', '\n').trim('\n')
+                                    if (rawText.isBlank()) continue
+                                    var offset = 0
+                                    while (offset < rawText.length) {
+                                        var end = (offset + maxBlock).coerceAtMost(rawText.length)
+                                        if (end < rawText.length) {
+                                            val preferred = rawText.indexOf('\n', (end - 1024).coerceAtLeast(offset))
+                                            if (preferred in (end - 1024).coerceAtLeast(offset)..end) end = preferred
+                                            if (end > offset && end < rawText.length &&
+                                                Character.isHighSurrogate(rawText[end - 1]) &&
+                                                Character.isLowSurrogate(rawText[end])
+                                            ) {
+                                                end--
+                                            }
+                                        }
+                                        val chunk = rawText.substring(offset, end)
+                                        if (chunk.isNotBlank()) {
+                                            checkLimit(chunk)
+                                            out.write(chunk)
+                                            out.write(10)
+                                            blocks += Block(blocks.size, chapterIndex, position, position + chunk.length, kind)
+                                            position += chunk.length + 1L
+                                        }
+                                        offset = end
+                                    }
+                                }
+                                is StructuredBlock.Image -> {
+                                    val safePath = normalizeRelativeImage(block.path) ?: continue
+                                    val marker = block.alt.replace("\r\n", " ").replace('\r', ' ').replace('\n', ' ').trim().ifBlank { "插图" }
+                                    checkLimit(marker)
+                                    out.write(marker)
+                                    out.write(10)
+                                    images += safePath
+                                    blocks += Block(
+                                        index = blocks.size,
+                                        chapter = chapterIndex,
+                                        start = position,
+                                        end = position + marker.length,
+                                        kind = BlockKind.IMAGE,
+                                        imagePath = safePath,
+                                        imageAlt = marker
+                                    )
+                                    position += marker.length + 1L
+                                }
+                                StructuredBlock.Rule -> {
+                                    checkLimit("---")
+                                    out.write("---\n")
+                                    blocks += Block(blocks.size, chapterIndex, position, position + 3L, BlockKind.RULE)
+                                    position += 4L
+                                }
+                            }
+                        }
+                        chapters += Chapter(
+                            index = chapterIndex,
+                            title = spec.title.trim().ifBlank { fallbackTitle },
+                            start = chapterStart,
+                            end = position,
+                            blockStart = blockStart,
+                            blockEnd = blocks.size
+                        )
+                    }
+                }
+            }
+            if (position <= 0L || blocks.isEmpty()) throw IllegalArgumentException("正文为空，未导入")
+            val source = File(destination, "source.txt")
+            Files.move(normalized.toPath(), source.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            return ParsedBook(chapters, blocks, images, Charsets.UTF_16LE.name())
+        } catch (failure: Throwable) {
+            normalized.delete()
+            throw failure
+        }
+    }
 
     private fun index(source: File, title: String, markdown: Boolean, charset: String): ParsedBook {
         val chapters = mutableListOf<Chapter>()

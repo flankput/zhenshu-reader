@@ -12,6 +12,7 @@ internal object PdfTextPages {
         for (page in 1..count) {
             if (isCancelled()) throw kotlinx.coroutines.CancellationException("已取消 PDF 导入")
             val stripper = PDFTextStripper().apply {
+                sortByPosition = true
                 startPage = page
                 endPage = page
                 lineSeparator = "\n"
