@@ -1,0 +1,11 @@
+{
+  "browser": "158.0.8127.108",
+  "workers": [
+    "http://127.0.0.1:4182/assets/pdf.worker.min-wgc6bjNh.mjs"
+  ],
+  "title": "pdf_fixture.html",
+  "chapters": 20,
+  "indexedDbImages": 6,
+  "chapter17": true,
+  "pageErrors": []
+}

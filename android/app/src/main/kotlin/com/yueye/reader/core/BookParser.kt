@@ -51,7 +51,7 @@ object BookParser {
     }
 
     const val MAX_BODY_BYTES = 12L * 1024 * 1024
-    const val INDEX_VERSION = 2
+    const val INDEX_VERSION = 3
     private class LimitedInput(private val input: InputStream) : InputStream() {
         var total = 0L
         override fun read(): Int { val b = input.read(); if (b >= 0) { total++; check(total <= MAX_BODY_BYTES) { "正文超过 12 MiB 单文件限制" } }; return b }
@@ -113,8 +113,8 @@ object BookParser {
         return index(source, title.ifBlank { sourceName.substringBeforeLast('.') }, markdown, charset.name())
     }
 
-    internal fun reindexMarkdown(source: File, title: String): ParsedBook =
-        index(source, title, markdown = true, charset = Charsets.UTF_16LE.name())
+    internal fun reindex(source: File, title: String, markdown: Boolean): ParsedBook =
+        index(source, title, markdown, Charsets.UTF_16LE.name())
 
     private fun index(source: File, title: String, markdown: Boolean, charset: String): ParsedBook {
         val chapters = mutableListOf<Chapter>()
@@ -129,12 +129,12 @@ object BookParser {
         var pendingAt = 0L
         var hasHeading = false
 
-        fun flushText() {
+        fun flushText(keepTrailingBreak: Boolean = false) {
             if (pendingText.isBlank()) { pendingText.setLength(0); return }
-            val text = pendingText.toString().trimEnd('\n')
+            val text = pendingText.toString().let { if (keepTrailingBreak) it else it.trimEnd('\n') }
             var split = if (text.length > maxBlock) {
                 // Prefer a nearby paragraph boundary; never split a surrogate pair.
-                text.indexOf('\n', maxBlock - 1024).takeIf { it in (maxBlock - 1024) until text.length } ?: maxBlock
+                text.indexOf('\n', maxBlock - 1024).takeIf { it in (maxBlock - 1024)..maxBlock } ?: maxBlock
             } else text.length
             if (split > 0 && split < text.length && Character.isHighSurrogate(text[split - 1]) && Character.isLowSurrogate(text[split])) split--
             // Keep offsets equal to normalized source positions, even for whitespace.
@@ -142,12 +142,11 @@ object BookParser {
             if (raw.isNotBlank()) blocks += Block(blocks.size, chapters.size, pendingAt, pendingAt + split, pendingKind)
             pendingText.delete(0, split)
             pendingAt += split
-            if (pendingText.isNotBlank()) flushText()
-            // The next Markdown block may follow a separate heading, image or rule.
-            else if (markdown) pendingText.setLength(0)
+            if (pendingText.isNotBlank()) flushText(keepTrailingBreak)
+            else pendingText.setLength(0)
         }
-        fun endChapter(end: Long) {
-            flushText()
+        fun endChapter(end: Long, keepTrailingBreak: Boolean = false) {
+            flushText(keepTrailingBreak)
             if (chapters.isNotEmpty() || currentStart < end || blocks.isNotEmpty()) {
                 chapters += Chapter(chapters.size, currentTitle, currentStart, end, blockStart, blocks.size)
             }
@@ -158,13 +157,17 @@ object BookParser {
                 val line = if (raw.isEmpty() && reader.ready().not() && position == source.length() / 2L - 3L) break else raw
                 val heading = if (markdown) mdHeading.matchEntire(line) else txtHeading.matchEntire(line)
                 if (heading != null) {
-                    endChapter(position)
+                    endChapter(position, keepTrailingBreak = !markdown && hasHeading)
                     hasHeading = true
                     currentStart = position
                     currentTitle = if (markdown) heading.groupValues[2] else line
                     blockStart = blocks.size
                     if (markdown) blocks += Block(blocks.size, chapters.size, position, position + line.length + 1, BlockKind.HEADING)
-                    else pendingText.append(line).append('\n')
+                    else {
+                        pendingAt = position
+                        pendingKind = BlockKind.PARAGRAPH
+                        pendingText.append(line).append('\n')
+                    }
                 } else {
                     if (pendingText.isEmpty()) { pendingAt = position; pendingKind = BlockKind.PARAGRAPH }
                     val img = mdImage.matchEntire(line) ?: htmlImage.matchEntire(line)
@@ -222,9 +225,13 @@ object BookParser {
             channel.position(2L + block.start * 2L)
             while (buffer.hasRemaining() && channel.read(buffer) >= 0) {}
             buffer.flip()
-            Charsets.UTF_16LE.newDecoder().decode(buffer).toString().trimEnd('\n').let {
+            Charsets.UTF_16LE.newDecoder().decode(buffer).toString().let {
                 // Markdown heading blocks retain source offsets; presentation strips markup.
-                if (block.kind == BlockKind.HEADING) it.replace(Regex("^#{1,2}\\s+"), "").replace(Regex("\\s+#+$"), "") else it
+                when (block.kind) {
+                    BlockKind.PARAGRAPH, BlockKind.QUOTE -> it
+                    BlockKind.HEADING -> it.trimEnd('\n').replace(Regex("^#{1,2}\\s+"), "").replace(Regex("\\s+#+$"), "")
+                    else -> it.trimEnd('\n')
+                }
             }
         }
     }

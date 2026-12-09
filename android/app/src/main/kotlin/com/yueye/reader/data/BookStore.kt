@@ -65,11 +65,11 @@ class BookRepository(private val context: Context) {
     suspend fun book(id: String): Book? = withContext(io) {
         synchronized(this) {
             val book = booksBlocking().firstOrNull { it.id == id } ?: return@synchronized null
-            if (book.parserVersion >= BookParser.INDEX_VERSION || (book.format != "MARKDOWN" && book.format != "PDF")) {
+            if (book.parserVersion >= BookParser.INDEX_VERSION || book.format !in setOf("TXT", "MARKDOWN", "PDF")) {
                 return@synchronized book
             }
             val index = try {
-                BookParser.reindexMarkdown(book.source(), book.title)
+                BookParser.reindex(book.source(), book.title, markdown = book.format != "TXT")
             } catch (_: IOException) {
                 return@synchronized book
             }

@@ -52,10 +52,22 @@ class BookParserTest {
             paragraphs.map { BookParser.readBlock(source, it) })
         assertTrue(parsed.blocks.zipWithNext().all { (previous, next) -> previous.end <= next.start })
         val bytesBeforeRepair = source.readBytes()
-        val repaired = BookParser.reindexMarkdown(source, "图文")
+        val repaired = BookParser.reindex(source, "图文", markdown = true)
         assertEquals(parsed.chapters, repaired.chapters)
         assertEquals(parsed.blocks, repaired.blocks)
         assertArrayEquals(bytesBeforeRepair, source.readBytes())
+    }
+
+    @Test fun `txt chapter blocks never cross blank lines into a neighboring chapter`() {
+        val content = "序言\n\n第一章 开始\n\n第一章独有的段落。\n\n第一章末行。\n\n第二章 转折\n\n第二章独有的段落。\n\n第二章末行。"
+        val parsed = BookParser.parse(content.byteInputStream(), "novel.txt", "小说", temp.root)
+        val source = File(temp.root, "source.txt")
+        val second = parsed.chapters.last()
+        val blocks = parsed.blocks.subList(second.blockStart, second.blockEnd)
+        assertTrue(blocks.all { it.start >= second.start && it.end <= second.end })
+        assertEquals(listOf("第二章 转折", "第二章独有的段落。", "第二章末行。"),
+            blocks.map { BookParser.readBlock(source, it) })
+        assertEquals(parsed.blocks, BookParser.reindex(source, "小说", markdown = false).blocks)
     }
 
     @Test fun `long unheaded paragraph reads all characters including surrogate pairs`() {
