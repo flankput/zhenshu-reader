@@ -1,4 +1,4 @@
-# 枕书（原名阅页）
+# 枕书
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-2.4.1%20%7C%20API%2026%2B-black.svg)](https://github.com/flankput/zhenshu-reader/releases)
