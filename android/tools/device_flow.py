@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Guarded UI driver: exact text/description taps with postcondition waits."""
-import sys, time
+import os, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from device_ui import dump, adb
 
-SERIAL = "8XLJ5HMBY9K7EY5T"
+SERIAL = os.environ.get("ADB_SERIAL", "").strip()
+if not SERIAL:
+    raise SystemExit("Please set ADB_SERIAL environment variable (e.g. from `adb devices`).")
 
 def find(needle, key="text"):
     _, nodes = dump(SERIAL)

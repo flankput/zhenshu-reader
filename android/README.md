@@ -1,91 +1,86 @@
 # 枕书 Android
 
-Kotlin + Jetpack Compose 单模块应用，包名 `com.yueye.reader`，最低 Android 8.0（API 26），目标/编译 API 36。
+Kotlin + Jetpack Compose 单模块应用，包名 `com.yueye.reader`，最低 Android 8.0（API 26），目标 / 编译 API 36。
 
-当前版本为 [2.3.0-r2 待验证测试版](../docs/APP-2.3.0-ANDROID-VERIFICATION.md)，versionCode 27。上版 [2.2.2](../docs/APP-2.2.2-ANDROID-VERIFICATION.md)。书单、目录编辑、听书、笔记、常用网站和系列合并等功能见 [2.0.0 发布记录](../docs/APP-2.0.0-ANDROID-VERIFICATION.md)。
+- **当前版本**：**2.4.1**（`versionCode 29`，纯维护优化版）—— 见 [2.4.1 代码审查与重构报告](../docs/APP-2.4.1-ANDROID-REVIEW.md) 与 [2.4.1 验收报告](../docs/APP-2.4.1-ANDROID-VERIFICATION.md)。
+- **上一功能基线**：[2.4.0 设计记录](../docs/APP-2.4.0-ANDROID-DESIGN.md) · [2.4.0 验收报告](../docs/APP-2.4.0-ANDROID-VERIFICATION.md) · [2.3.0 验收报告](../docs/APP-2.3.0-ANDROID-VERIFICATION.md)。
+- **历史版本归档**：0.2.0–2.2.2 版本设计与验收文档位于 `docs/archive/versions/`。
+- **本机安装包归档路径**（`.gitignore` 忽略，不提交 Git）：`artifacts/yueye-2.4.1-release-debugsigned.apk`、`artifacts/yueye-2.4.1-debug.apk`、`artifacts/yueye-2.4.1-SHA256.txt`。
 
-## 从网站阅读
+## 从网站阅读与听书
 
-1. 在「找书」打开常用网站，用网站自己的表单登录。主页面默认允许脚本。需要跨站登录时可在右上菜单单独开启第三方 Cookie，使用后可关闭。请只在信任的网站输入信息。
-2. 进入小说章节，首次识别时核对正文首尾，选自动进入或保留手动切换。以后可在浏览器菜单修改。手动模式点底栏「阅读」。选区不准确时点「调整选区」，或打开「自定义正文与翻章规则」，点正文或导航按钮、高亮目标、扩大或缩小、确认选区，再预览并确认。横滑工具栏可找其余项目。
-3. 默认左右滑动翻页，「更多」内可切换滚动、调字号、查看标注或回当前章节网页。返回键优先回原网页。章节缺页时点重试，需要验证时进入网页操作，等待核对。无法确认时取消并自行选章。
-4. 普通阅读会保存「找书 → 在线记录」，点「入架」才在书库显示。回看旧章可以返回原进度，也可主动选择从这里继续。删除已入架记录不会删除本地书，删除未入架记录会清除其缓存与进度。
-5. 在浏览器菜单开启本站无痕。无痕沿用网站登录，网站仍可能记录访问。长按段落或点「标注」可存书签、划线或笔记。未入架时确认保存会同时入架。无痕下每次都需确认，并留下必要的本地书籍与标注数据。
-6. 「更多」可离线保存当前章。在书库打开书籍的「更多操作 → 管理追更与离线章节」，可选择当前章、后续 10／50／100 章、全部或填写起止章，确认后在下载管理查看进度。横滑查看全部范围。未核实完整目录时仅保留在线入口。清理临时缓存保留主动下载、当前章和标注。
-7. 可靠目录的普通新书默认追更，无痕入架默认关闭。前台启动时按 6 小时间隔检查目录，手动检查不受此限制。提示冲突时先核对网站，旧版会保留。
+1. 在「找书」打开常用网站，使用网站自有表单登录。主页面默认允许脚本；需要跨站登录时可在右上菜单单独开启第三方 Cookie，用后可关闭。
+2. 进入小说章节，首次识别时核对正文首尾，选择自动进入阅读器或保留手动切换。选区不准确时可点击「调整选区」或打开「自定义正文与翻章规则」，点击正文或导航元素并预览确认。
+3. 沉浸式网页阅读器默认隐藏顶底栏，点击屏幕中央 1/3 显隐顶底栏，左/右区域或左右滑动翻页；章末/章首可顺滑跨章，目录侧边抽屉支持关键词筛选与当前章高亮。
+4. 快捷外观面板提供素白、羊皮纸、墨砚、极夜黑四套黑白极简核心主题及字号/行距调节，并支持一键切入连续跨章滚动（3 章滑动窗口去重预加载，动态翻章站与缺页站点显示清晰分隔卡）。
+5. 网页听书（TTS）支持句级高亮、迷你播控条、语速/音色/定时调节与切后台 `ReaderTtsService` 前台维持；普通模式静态章播完自动连读下一章，动态站/缺页/末章自动停住；无痕模式零落盘且退出即停。
+6. 普通阅读自动记录至「找书 → 在线记录」，点击「入架」后显示在书库中；按站点开启无痕后沿用站点登录态但不落盘正文/进度，仅当主动长按段落或点击「标注」并二次确认时，才写入必要本地记录。
+7. 可靠目录的新书默认追更，并支持按单章、后续 10/50/100 章、全部或自定义起止章批量离线缓存；清理临时缓存时自动保留主动下载章节、当前章与标注。
 
-[设计与数据边界](../docs/APP-2.3.0-ANDROID-DESIGN.md) · [Release，调试证书](../artifacts/yueye-2.3.0-r2-release-debugsigned.apk) · [SHA-256](../artifacts/yueye-2.3.0-r2-SHA256.txt)
+## 本地书库与阅读功能
 
-## 基础功能
+- **书库**：自动生成或读取同目录封面、搜索、最近阅读 / 书名排序、书单分组、系列合并、批量管理与长按删除。
+- **多格式导入**：通过系统 SAF 文件选择器导入 TXT、Markdown、EPUB、DOCX、PDF、ZIP 以及 Google Drive / 系统文件夹（保留 `images/` 相对路径，无需配置 Google Cloud OAuth）。单文件处理中可随时取消并清理暂存。
+- **文本与排版解析**：自动探测 UTF-8 / UTF-16 / GB18030 与 BOM；识别中文 `第X章 / 第X回 / 卷 / 篇` 与 Markdown 一/二级标题、长段落分块、独占一行标准 Markdown 图片与 `<img>`。
+- **本地阅读与听书**：左右分页（默认）与连续滚动双模式共用章节/块进度；支持章节目录、目录重排编辑、全文搜索、书签/划线/笔记、插图放大查看、屏幕常亮、本地 TTS 听书与黑白极简外观工作室。
+- **数据存储与可选同步**：正文、图片、元数据与阅读进度均存于应用私有目录，断网可用；可按需连接 `server/` 电脑书库服务端（1.1.0）同步进度与偏好。
 
-- 书库：自动封面、搜索、最近阅读/书名排序、长按删除。
-- 导入：系统 SAF 文件选择器导入 TXT、Markdown、EPUB、DOCX 和 PDF。PDF 默认提取文字和插图，扫描页保留页图，也可选逐页保存版面，最多 600 页；ZIP 正文与相对路径图片一起导入；从 Google Drive 等文档提供方选择整个文件夹，保留 `images/` 相对路径。无需先配置 Google Cloud OAuth。
-- 解析：UTF-8/UTF-16/GB18030、BOM、中文 `第X章/第X回/卷/篇` 与 Markdown 一/二级标题、长段落分块、标准 Markdown 图片与 `<img>`。
-- 阅读：章节目录和搜索、上下章、字号、行距、主题与自定义外观、插图查看、缺图占位以及屏幕常亮。0.2.0 默认左右分页，可切换为章内滚动，两种模式共用章节和内容块位置。滚动模式在版式允许时恢复块内偏移。
-- 单文件处理期间可取消导入。取消后清理暂存文件，书库中的现有书籍继续保留。
-- 存储：原文、图片、元数据与进度均在应用私有空间，导入后断网可读；可选连接电脑书库同步进度与偏好。PDF 原文件不长期保留，提交成功后保存提取正文与逐页派生图。
+## 核心源码结构（2.4.1 模块化）
 
-## 构建
+核心包位于 `android/app/src/main/kotlin/com/yueye/reader/`：
 
-需要 JDK 17、Gradle 8.14.6、Android SDK Platform 36、Build Tools 与可访问 Maven 仓库的网络。当前开发机 SDK 在 `D:\dev\android-sdk`。
+- `core/`：多格式解析与导入（TXT/Markdown、EPUB、DOCX、PDF 文字与页图、ZIP）。
+- `data/`：书库持久化（`BookStore.kt`）、标注存储（`AnnotationStore.kt`）、SAF 文件夹导入。
+- `online/`：网页正文识别、站点规则、目录与章节缓存、追更与在线记录。
+- `tts/`：系统 TTS 引擎封装（`ReaderTtsManager.kt`）、前台服务（`ReaderTtsService.kt`）与网页听书策略（`WebTtsPolicy.kt`）。
+- `sync/`：电脑书库同步客户端与协调器。
+- `ui/`：黑白主题引擎（`ThemeEngine.kt`）、统一图标与按钮系统（`AppIconsAndButtons.kt`），以及已同包拆分维护的三大主界面模块：
+  - 书库：`LibraryScreen.kt` + 拆分后的导入/弹窗/统计子文件
+  - 本地阅读：`ReaderScreen.kt` + 拆分后的沉浸栏/辅助面板/阅读渲染子文件
+  - 网页阅读：`WebReader.kt` + `WebReaderModels.kt` + `WebReaderSheets.kt` + 拆分后的滚动流/分页/听书桥接子文件
 
-```bash
+## 构建与验证
+
+环境要求：JDK 17、Gradle 8.14.6、Android SDK Platform 36（本机 SDK 位于 `D:\dev\android-sdk`）。
+
+```powershell
 cd android
-./gradlew :app:assembleDebug :app:testDebugUnitTest
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest
 ```
 
-Windows 可使用 `build-debug.sh`（Bash）或 `gradlew.bat`。APK 输出：
+离线全量构建、单测与 Lint：
 
-```text
-app/build/outputs/apk/debug/app-debug.apk
+```powershell
+gradle --offline --max-workers=2 '-Pkotlin.compiler.execution.strategy=in-process' :app:assembleDebug :app:testDebugUnitTest :app:assembleRelease :app:testReleaseUnitTest :app:lintDebug :app:lintRelease
 ```
 
-安装到已连接设备：
+站点规则 DOM 契约测试（在仓库根目录运行）：
 
-```bash
+```powershell
+node android/tools/reading_rules_test.cjs
+```
+
+更多受控实验服务与真机辅助脚本见 [Android 工具说明](tools/README.md)。原位覆盖安装（严禁卸载清数据）：
+
+```powershell
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
-
-`local.properties`、Gradle 缓存、构建产物均不提交 Git。首次构建需下载依赖；网络不稳定时可使用 `settings.gradle.kts` 中的镜像。
-
-## Google Drive 导入（无需 OAuth 配置）
-
-首版采用 Android Storage Access Framework（SAF）。在导入页选择“从 Drive/系统选择文件夹”，在系统文件选择器中打开 Drive，选择小说文件夹并授权。应用只读取用户选中的文件/文件夹，Drive 通过系统文档提供方授予权限；不需要 Google Cloud 项目、API Key、OAuth client ID、SHA-1 或全盘存储权限。单个 TXT/Markdown/PDF 也可用普通“选择文件”导入。
-
-文件夹导入要求根目录恰有一个 TXT/Markdown 正文，图片放在 `images/` 等相对子目录。导入时逐项复制到应用私有空间，完成后断网可读。系统可能先要求文件被下载到本机；Drive 中的占位文件不能离线流式读取时，系统会显示自己的错误。
 
 ## 导入与安全限制
 
 | 项目 | 限制 |
-|---|---|
+| --- | --- |
 | 正文大小 | 单文件正文不超过 12 MiB，合并正文不超过 32 MiB |
 | PDF | 文件不超过 100 MiB、最多 600 页、提取正文不超过 12 MiB；支持逐页保留原版面 |
 | PDF 渲染资源 | 单页 JPEG 不超过 8 MiB，页面图合计不超过 160 MiB，最长渲染边 1600 px |
-| PDF 文字 | 无文字层的扫描件仍可看页面图，但不进行 OCR |
-| ZIP 项数 | 最多 5,000 |
-| ZIP 解压总量 | 最多 512 MiB |
-| ZIP 正文 | 根目录必须且只能有一个 TXT/Markdown 正文 |
-| Drive/SAF 文件夹 | 同样最多 5,000 项、512 MiB，单文件不超过 12 MiB |
-| 图片 | 本地相对路径；远程图片不下载，不保留可执行路径 |
-
-ZIP 拒绝绝对路径、盘符、反斜杠、NUL 与 `..`；缺失图片保留明确占位。所有解析、复制、元数据读写均在 IO 线程，正文按块读取，避免把整本正文一次性装入阅读界面。
+| PDF 文字 | 无文字层扫描件保留页面图展示，不执行 OCR |
+| ZIP / SAF 文件夹 | 最多 5,000 项、总计 512 MiB，根目录须恰有一个 TXT/Markdown 正文 |
+| 图片与安全 | 仅加载本地相对路径图片；拒绝路径穿越（`..`、绝对路径、反斜杠、NUL），不执行正文 HTML/JS |
 
 ## 已知限制
 
-- 文本正文的单文件限制为 12 MiB，合并后的整书正文限制为 32 MiB。
-- 图片语法仅支持独占一行的标准 Markdown 图片和 `<img>`；标题后缀、引用式图片、同一行多图暂不支持。
-- 不执行 HTML/JavaScript，不下载远程图片；不支持的 Markdown 结构按原文本展示。
-- 进度以章节和块位置保存；大幅改字号或换屏幕后仍回到最近阅读块，不保证跨设备逐像素一致。
-- PDF 文字与图片按页顺序编排，不尝试还原任意 PDF 的双栏/绝对坐标排版；复杂版式以保真页面图为准。
-- PDF 导入需在本机渲染，耗时随页数增加；单次导入最多 600 页。
-- 当前版本不提供浏览器式 Drive 目录或云端账户管理；Drive 访问仅通过用户选定的 SAF 文件夹完成。
-
-## 验证
-
-单元测试覆盖章节识别、无标题单章、Markdown 图片、路径穿越、长段落与 emoji 边界、编码探测边界、BOM、同名 `source.txt` 和 12 MiB 限制；0.2.0 另覆盖 PDF 逐页文字与页图顺序、17/18 章边界、阅读器位置钳制、章节局部锚点、有界图片解码与保存防抖。历史测试数量见对应版本的发布记录。
-
-```bash
-./gradlew :app:testDebugUnitTest
-```
-
-真实设备验收与 Drive 系统选择器联调结果见仓库根目录 `TESTING.md`。真实 Drive 提供方权限、下载和账号授权必须在设备上验证，不能仅凭 SAF 代码存在就宣称通过。
+- 图片语法仅支持独占一行的标准 Markdown 图片和 `<img>`；引用式图片、同行多图暂不支持。
+- 进度以章节与内容块锚点保存；大幅改字号或更换屏幕后回到最近阅读块，不保证跨设备逐像素一致。
+- PDF 文字与图片按页顺序编排，复杂双栏版式以逐页原版面图为准。
+- Drive 访问仅通过系统 SAF 文件/文件夹选择器完成，不内嵌云端账户浏览或 OAuth 令牌管理。
+- 真实外部小说网站的登录验证、短信验证码与长期 Cookie 保持受目标站点策略影响，需用户在实际站点核验。

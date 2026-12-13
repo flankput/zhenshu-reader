@@ -1,6 +1,7 @@
 package com.yueye.reader.sync
 
 import android.content.Context
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,14 +33,14 @@ class SharedPrefsSyncStorage(context: Context) : SyncStorage {
     private val prefs = context.applicationContext.getSharedPreferences("yueye_sync", Context.MODE_PRIVATE)
     override fun getString(key: String): String? = prefs.getString(key, null)
     override fun putString(key: String, value: String?) {
-        val edit = prefs.edit()
-        if (value == null) edit.remove(key) else edit.putString(key, value)
-        edit.apply()
+        prefs.edit {
+            if (value == null) remove(key) else putString(key, value)
+        }
     }
     override fun getLong(key: String, default: Long): Long = prefs.getLong(key, default)
-    override fun putLong(key: String, value: Long) { prefs.edit().putLong(key, value).apply() }
+    override fun putLong(key: String, value: Long) { prefs.edit { putLong(key, value) } }
     override fun getBoolean(key: String, default: Boolean): Boolean = prefs.getBoolean(key, default)
-    override fun putBoolean(key: String, value: Boolean) { prefs.edit().putBoolean(key, value).apply() }
+    override fun putBoolean(key: String, value: Boolean) { prefs.edit { putBoolean(key, value) } }
 }
 
 class SyncSessionStore(private val storage: SyncStorage) {

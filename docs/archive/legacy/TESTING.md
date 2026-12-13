@@ -7,7 +7,7 @@
 ## 环境
 
 - 开发环境：JDK 17、Android SDK API 26–36。
-- 真机：一加（OnePlus）xaga，Android 14，serial `8XLJ5HMBY9K7EY5T`。
+- 真机：一加（OnePlus）xaga，Android 14，serial `<ADB_SERIAL>`。
 - 浏览器原型：React + TypeScript，书籍与进度保存在浏览器 localStorage。
 
 ## 已完成的验证
@@ -40,7 +40,7 @@
 - 完整命令、样本和未执行项见 [docs/APP-0.2.0-VERIFICATION.md](<docs/APP-0.2.0-VERIFICATION.md>)。本节不把上述 0.1.0 结果当作 0.2.0 通过。
 - 基线 Web：`pnpm test` 通过 6 个测试文件、39 项测试；`pnpm run typecheck` 与 `pnpm run build` exit 0。该基线早于 PDF/滚动模式最终实现，最终门禁必须重跑。
 - 基线 Android：默认 Gradle 初始化脚本与 `FAIL_ON_PROJECT_REPOS` 冲突；隔离 `GRADLE_USER_HOME` 后，开发中间态 `android/app/src/main/kotlin/com/yueye/reader/ui/YueyeApp.kt:49–51` 编译失败，未取得最终 APK。
-- 设备检测通过：serial `8XLJ5HMBY9K7EY5T` 在线，Android 14；安装包仍需由最终 APK 覆盖，不能用旧包结果代替。
+- 设备检测通过：serial `<ADB_SERIAL>` 在线，Android 14；安装包仍需由最终 APK 覆盖，不能用旧包结果代替。
 - PDF 专项样本已生成：20 章、42 页、6 个内嵌 PNG 位图，330611 bytes；样本生成不代表 PDF 导入、图片渲染或进度恢复已通过。
 - 修复前 Web 最终门禁已实际执行：`pnpm test` 通过 11 个测试文件、53 项测试，0 失败；`pnpm run typecheck` 与 `pnpm run build` exit 0。日志为 `artifacts/verification/web-final-gate.log`。真实 PDF 导入发现 P0：20 章样本被拆成 61 章，因此该门禁结果只代表当时代码，不能作为 PDF 验收通过。
 - 0.1.0 基线已确认私有目录内为 21 章（序言 + 第 1–20 章）、266 个正文块，第 17/18 章各含 2 张图片，无缺失资源；导入本身成功，旧版本信息与最终安装包分开记录。

@@ -3,6 +3,7 @@ package com.yueye.reader.core
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Xml
+import androidx.core.graphics.scale
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.helpers.DefaultHandler
@@ -1129,7 +1130,7 @@ object EpubImporter {
             val scale = MAX_RENDER_EDGE.toDouble() / curLongest.toDouble()
             val w = (decoded.width * scale).toInt().coerceAtLeast(1)
             val h = (decoded.height * scale).toInt().coerceAtLeast(1)
-            val scaled = Bitmap.createScaledBitmap(decoded, w, h, true)
+            val scaled = decoded.scale(w, h)
             if (scaled !== decoded) decoded.recycle()
             scaled
         } catch (t: Throwable) {

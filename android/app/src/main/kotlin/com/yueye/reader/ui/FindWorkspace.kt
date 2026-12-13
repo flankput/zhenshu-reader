@@ -1,6 +1,7 @@
 package com.yueye.reader.ui
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -45,8 +46,11 @@ internal class FindState(context: Context) : androidx.lifecycle.ViewModel() {
         List(minOf(20, a.length())) { a.getString(it) }
     }.getOrDefault(emptyList()))
     fun save() {
-        prefs.edit().putBoolean("history", history).putBoolean("public", publicCopy)
-            .putString("recent", JSONArray(recent).toString()).apply()
+        prefs.edit {
+            putBoolean("history", history)
+            putBoolean("public", publicCopy)
+            putString("recent", JSONArray(recent).toString())
+        }
     }
 
     var page by mutableStateOf("找书")

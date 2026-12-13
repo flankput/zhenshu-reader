@@ -51,7 +51,7 @@
 
 ## 三、真机 144Hz 量化对比与 200 章大书压测（R8 Release 包）
 
-- **测试设备**：ADB `8XLJ5HMBY9K7EY5T`（Android 14，1080×2460，144Hz 刷新率，手势导航）。
+- **测试设备**：ADB `<ADB_SERIAL>`（Android 14，1080×2460，144Hz 刷新率，手势导航）。
 - **安装校验**：`adb install -r artifacts/yueye-1.6.3-release-debugsigned.apk` 直装成功，`dumpsys package com.yueye.reader` 与 `aapt2 dump badging` 实测 `versionCode=16`、`versionName=1.6.3`、`application-label:'枕书'`，1.6.2 自适应图标完好保留。
 
 ### 3.1 小书开书 & 合书 `framestats` 前后实测对比

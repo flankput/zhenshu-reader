@@ -66,7 +66,7 @@
 
 ## 四、真机实测、流畅度对比与逐屏视觉自审（合成样例 · 脱敏）
 
-- **测试设备**：ADB `8XLJ5HMBY9K7EY5T`（Android 14，1080×2460，手势导航，均使用 AI 合成测试书架数据，无个人隐私信息）。
+- **测试设备**：ADB `<ADB_SERIAL>`（Android 14，1080×2460，手势导航，均使用 AI 合成测试书架数据，无个人隐私信息）。
 - **双包安装验证**：`yueye-1.4.0-debug.apk` 与 `yueye-1.4.0-release-debugsigned.apk` 均通过 `adb install -r` 同包名直装覆盖成功，`dumpsys package com.yueye.reader` 实测 `versionCode=11`、`versionName=1.4.0`。
 
 ### 4.1 流畅度不退化复测（21 次固定交互 `dumpsys gfxinfo`）

@@ -61,7 +61,7 @@
 
 ## 五、真机安装与实机截屏验收记录（合成样例 · 脱敏）
 
-- **测试设备**：ADB `8XLJ5HMBY9K7EY5T`（型号 `22041216C` / `xaga`，Android 14 SDK 34，1080×2460，440 dpi，手势导航 `navigation_mode=2`）。
+- **测试设备**：ADB `<ADB_SERIAL>`（型号 `22041216C` / `xaga`，Android 14 SDK 34，1080×2460，440 dpi，手势导航 `navigation_mode=2`）。
 - **安装与版本核验**：`adb install -r -t artifacts/yueye-1.2.0-debug.apk` 成功，`dumpsys package com.yueye.reader` 实测 `versionCode=9`、`versionName=1.2.0`。
 - **实机全场景截屏核查（12 张实拍图，均已逐张目视审查）**：
   1. **素白书库（画廊 / 清单 / 搜索展开）**：纯白画布 `#FFFFFF` 与炭黑 `#111111` 按键层级清爽，零旧版绿色残留；`ContinueCard` 与清单视图内 `BookSpineThumb` 书脊细线与格式标识清晰无挤压；底部悬浮胶囊底栏与滑动指示器居中端正，顶部状态栏深色图标清晰。

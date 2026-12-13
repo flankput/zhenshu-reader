@@ -12,7 +12,7 @@
 | [yueye-1.0.0-alpha.1-debug.apk](../artifacts/yueye-1.0.0-alpha.1-debug.apk) | `1.0.0-alpha.1` / `versionCode = 6` / `com.yueye.reader`（minSdk 26 / targetSdk 36） | `27,012,302` 字节 | `649DD8A60C6CDB95A4E59883ECE2DFC7920728F2964588F580511BBE1E5CE372` |
 | [yueye-server-windows-amd64.exe](../artifacts/yueye-server-windows-amd64.exe) | `1.0.0-alpha.1` / `windows/amd64`（零 CGO 纯 Go SQLite） | `10,962,432` 字节 | `5EC73E88E73916F3C9D3114679C8F4B4266B5C0AC574E8882BD31986970BF419` |
 | Linux 交叉编译验证 | `linux/amd64`、`linux/arm64`（`CGO_ENABLED=0`） | 已验证编译通过（临时输出已清理） | — |
-| 真机覆盖升级校验 | Android 14 真机（`22041216C / xaga`，序列号 `8XLJ5HMBY9K7EY5T`）安装并核验 `versionCode = 6, versionName = "1.0.0-alpha.1"` 成功 | — | — |
+| 真机覆盖升级校验 | Android 14 真机（`22041216C / xaga`，序列号 `<ADB_SERIAL>`）安装并核验 `versionCode = 6, versionName = "1.0.0-alpha.1"` 成功 | — | — |
 
 ---
 
@@ -56,4 +56,4 @@
 | **2. 纯章节名弹窗 + 跨格式混拼与同名图片隔离** | 导入纯章节名 `第10-12章.pdf` 触发「选择归属书籍」弹窗并手动并入《星海纪元》；导入含同名 `word/media/image1.png`（绿金双色）的 `星海纪元_02.docx` 自动归入：《星海纪元》收敛为 **13 章、5 份跨格式分段（DOCX/MD/TXT/DOCX/PDF）、`missingImages: []`**；`seg_3e1155cc5af9/docx-images/img-000001.png` 与 `seg_f36358da8038/docx-images/img-000001.png` 完全隔离，真机阅读第 1 章（红蓝图）与第 13 章（绿金图）截屏均清晰独立渲染。 | **通过** |
 | **3. 可逆分段管理 + 拆出/重命名 + 手动合书** | 打开《星海纪元》「已导入分段管理 (5)」弹窗，将 `星海纪元 第7-9章.md` 拆为独立书籍；对拆出的独立书籍执行重命名（改为 `StarSeaExtra`）后再执行「合并到其他书」并回《星海纪元》，书架收敛回 **1 本书、13 章完整恢复**。 | **通过** |
 | **4. 电脑书库分组防误合 + 增量拉取 + 跨端进度同步** | 真机登录 `http://127.0.0.1:8080`，电脑书库「按书分组」视图下 `科幻/alpha_a.txt` 与 `科幻/alpha_b.txt` 各自独立不误合；下载《云端纪事》第 1 段后向服务端写入 `第3-4章.md` 并刷新扫描，卡片显示 **`有 1 份新章节` / `增量拉取 (1)`**，一键拉取合并后变为 **`已全部同步`**；打开《云端纪事》翻至第 4 章，服务端 `/api/v1/books` 与 `/api/v1/sync/state` 实测持久化 `bookKey: "series:bd5e70befc93fe7d"`、`chapterIndex: 3`、`chapterTitle: "第4章 云端终章"`、`anchor: "第四章增量同步完成。"`。 | **通过** |
-| **5. 稳定性与环境清理** | `adb -s 8XLJ5HMBY9K7EY5T logcat -b crash -d` 确认 **0 崩溃**；已停止临时 `yueye-server` 后台进程、移除 `adb reverse`、删除真机 `/sdcard/Download/yueye-test/` 与 `/sdcard/ui.xml`、彻底清理 `d:\阅读\.verify-tmp` 与 `d:\阅读\artifacts\config.json`。 | **通过** |
+| **5. 稳定性与环境清理** | `adb -s <ADB_SERIAL> logcat -b crash -d` 确认 **0 崩溃**；已停止临时 `yueye-server` 后台进程、移除 `adb reverse`、删除真机 `/sdcard/Download/yueye-test/` 与 `/sdcard/ui.xml`、彻底清理 `d:\阅读\.verify-tmp` 与 `d:\阅读\artifacts\config.json`。 | **通过** |

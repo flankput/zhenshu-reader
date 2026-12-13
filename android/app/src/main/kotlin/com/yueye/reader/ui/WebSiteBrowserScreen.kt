@@ -122,7 +122,7 @@ fun WebSiteBrowserScreen(
                     selector = null
                 }
             } else {
-                Intent(Intent.ACTION_VIEW, Uri.parse(target))
+                Intent(Intent.ACTION_VIEW, target.toUri())
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
@@ -152,7 +152,7 @@ fun WebSiteBrowserScreen(
             }.getOrDefault("download.bin")
         val safeName = sanitizeDownloadFileName(guessed)
         runCatching {
-            val req = DownloadManager.Request(Uri.parse(url)).apply {
+            val req = DownloadManager.Request(url.toUri()).apply {
                 setTitle(safeName)
                 setDescription("正在下载至手机「下载」目录")
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)

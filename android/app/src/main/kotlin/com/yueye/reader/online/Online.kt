@@ -248,8 +248,10 @@ object Online {
 
     suspend fun checkUpdate(book: Book, verifyAll: Boolean = false): String = updateLock.withLock {
         refresh(book, verifyAll, { directory(book,it) }, WebFetch::full).also {
-            checkPrefs?.edit()?.putLong("checked:" + book.id,System.currentTimeMillis())
-                ?.remove("login:" + webOrigin(book.online!!.origin))?.apply()
+            checkPrefs?.edit {
+                putLong("checked:" + book.id, System.currentTimeMillis())
+                remove("login:" + webOrigin(book.online!!.origin))
+            }
         }
     }
 

@@ -54,7 +54,7 @@
 
 ## 三、真机量化对比验收（合成样例 · 脱敏）
 
-- **测试设备**：ADB `8XLJ5HMBY9K7EY5T`（型号 `22041216C` / `xaga`，Android 14 SDK 34，1080×2460，手势导航）。
+- **测试设备**：ADB `<ADB_SERIAL>`（型号 `22041216C` / `xaga`，Android 14 SDK 34，1080×2460，手势导航）。
 - **版本核验**：`1.3.0-debug` 与 `1.3.0-release-debugsigned` 均通过 `adb install -r` 同包名直装覆盖成功，`dumpsys package com.yueye.reader` 实测 `versionCode=10`、`versionName=1.3.0`。
 
 ### 3.1 主页面交互卡顿量化对比（`dumpsys gfxinfo`）

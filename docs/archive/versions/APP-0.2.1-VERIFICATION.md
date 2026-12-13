@@ -12,7 +12,7 @@
 | 系统 | Android 8.0（API 26）及以上，`compileSdk = 36` / `targetSdk = 36` |
 | 大小 | `26,954,146` 字节 |
 | SHA-256 | `1830fc01d22b3abddcd01d011fa37574be94efc878b9ce0824d72e276a2450a9` |
-| 真机覆盖安装 | 在 Android 14 真机（`22041216C` / `xaga`，序列号 `8XLJ5HMBY9K7EY5T`）从 `0.2.0 / 2` 覆盖安装至 `0.2.1 / 3` 成功，设备 `/data/app/.../base.apk` 的 SHA-256 与交付副本完全一致。 |
+| 真机覆盖安装 | 在 Android 14 真机（`22041216C` / `xaga`，序列号 `<ADB_SERIAL>`）从 `0.2.0 / 2` 覆盖安装至 `0.2.1 / 3` 成功，设备 `/data/app/.../base.apk` 的 SHA-256 与交付副本完全一致。 |
 
 ## 本次实现摘要
 

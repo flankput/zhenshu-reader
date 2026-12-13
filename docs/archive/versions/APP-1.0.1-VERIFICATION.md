@@ -11,7 +11,7 @@
 | [yueye-1.0.1-debug.apk](../artifacts/yueye-1.0.1-debug.apk) | `1.0.1` / `versionCode = 7` / `com.yueye.reader`（minSdk 26 / targetSdk 36） | `27,902,411` 字节 | `289CEEACCFAEFC395D68FE8E6003B628EEECAD3520C296118CE344DAAEC69CEE` |
 | [yueye-server-windows-amd64.exe](../artifacts/yueye-server-windows-amd64.exe) | `1.0.1` / `windows/amd64`（零 CGO 纯 Go SQLite） | `16,532,992` 字节 | `9AFE032DD705792E3AABB020E55D80E355C202BBADA7FD800F260D563E83D921` |
 | Linux 交叉编译验证 | `linux/amd64`、`linux/arm64`（`CGO_ENABLED=0`） | 已验证编译通过（临时输出已清理） | — |
-| 真机覆盖升级校验 | Android 14 真机（`22041216C / xaga`，序列号 `8XLJ5HMBY9K7EY5T`）安装并核验 `versionCode = 7, versionName = "1.0.1"` 成功 | — | — |
+| 真机覆盖升级校验 | Android 14 真机（`22041216C / xaga`，序列号 `<ADB_SERIAL>`）安装并核验 `versionCode = 7, versionName = "1.0.1"` 成功 | — | — |
 
 ---
 

@@ -1,7 +1,6 @@
 package com.yueye.reader.ui
 
 import android.graphics.Color as AndroidColor
-import android.graphics.drawable.ColorDrawable
 import android.view.ViewGroup
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -31,6 +30,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.zIndex
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import com.yueye.reader.core.Chapter
 import com.yueye.reader.core.ChapterEditItem
@@ -163,7 +163,7 @@ fun ChapterOrderEditorDialog(
                 WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
                 dialogWindow.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 val bgArgb = colors.background.toArgb()
-                dialogWindow.setBackgroundDrawable(ColorDrawable(bgArgb))
+                dialogWindow.setBackgroundDrawable(bgArgb.toDrawable())
                 @Suppress("DEPRECATION")
                 dialogWindow.statusBarColor = AndroidColor.TRANSPARENT
                 @Suppress("DEPRECATION")

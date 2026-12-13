@@ -2,7 +2,6 @@ package com.yueye.reader.ui
 
 import android.app.Activity
 import android.graphics.Color as AndroidColor
-import android.graphics.drawable.ColorDrawable
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -31,6 +30,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -92,7 +92,7 @@ fun YueyeApp(
     }
 
     val boundsRegistry = remember { BookBoundsRegistry() }
-    val isInReader = readerBookId != null
+    val isInReader = readerBookId != null || readerWeb != null
     val libraryPalette = settings.palette(forReader = false)
     val readerPalette = settings.palette(forReader = true)
     val activePalette = if (isInReader) readerPalette else libraryPalette
@@ -165,7 +165,7 @@ fun YueyeApp(
         if (openTtsBookNonce <= 0) return@LaunchedEffect
         val tts = ReaderTtsManager.state.value
         val targetId = tts.bookId
-        if (tts.active && !targetId.isNullOrBlank() && readerBookId == null) {
+        if (tts.active && !targetId.isNullOrBlank() && readerBookId == null && readerWeb == null && !tts.isWebSession) {
             if (showColdBrand) {
                 shelfPrepareRequested = true
                 shelfMounted = true
@@ -198,7 +198,7 @@ fun YueyeApp(
             }
             if (window != null) {
                 val bgArgb = activePalette.background.toArgb()
-                window.setBackgroundDrawable(ColorDrawable(bgArgb))
+                window.setBackgroundDrawable(bgArgb.toDrawable())
                 window.decorView.setBackgroundColor(bgArgb)
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !activePalette.isDark

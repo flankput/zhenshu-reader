@@ -12,7 +12,7 @@
 | [yueye-0.4.0-debug.apk](../artifacts/yueye-0.4.0-debug.apk) | `0.4.0` / `versionCode = 5` / `com.yueye.reader`（minSdk 26 / targetSdk 36） | `26,897,606` 字节 | `F62E32CD4A26170F334BB6078B3E16A6F08EB66E01370CC9F7A62AB3068BFE80` |
 | [yueye-server-windows-amd64.exe](../artifacts/yueye-server-windows-amd64.exe) | `0.4.0` / `windows/amd64`（零 CGO 纯 Go SQLite） | `16,377,856` 字节 | `63F84FD165178FD319ADE20376D63BC9D112BD38C035ADC99352B2CD22976AF3` |
 | Linux 交叉编译验证 | `linux/amd64`、`linux/arm64`（`CGO_ENABLED=0`） | 已验证编译通过（临时输出已清理） | — |
-| 真机覆盖升级校验 | Android 14 真机（`22041216C / xaga`，序列号 `8XLJ5HMBY9K7EY5T`）由 `0.3.0 / 4` 覆盖安装至 `0.4.0 / 5` 成功 | — | — |
+| 真机覆盖升级校验 | Android 14 真机（`22041216C / xaga`，序列号 `<ADB_SERIAL>`）由 `0.3.0 / 4` 覆盖安装至 `0.4.0 / 5` 成功 | — | — |
 
 ---
 
@@ -61,4 +61,4 @@
 | **2. 合成 DOCX 原生导入** | 通过系统 SAF（「Word / DOCX 文档」）导入 `rich-sample.docx`，`meta.json` 显示 `format: DOCX`、文前目录已剥离为 **3 章 0 空章**、`kinds` 含 `SUBHEADING / PARAGRAPH / QUOTE / LIST_ITEM / IMAGE`、`missingImages: []`；真机阅读截屏确认粗体、斜体、删除线、引用卡片、列表与内嵌插图完整渲染；连接电脑书库后 `DOCX` 筛选芯片正常列出 `rich-sample` 并按 SHA-256 匹配「已离线」。 | **通过** |
 | **3. 超长段图文 Markdown/ZIP** | 导入含 **5,850 字连续单段**与插图的 `long-para-illustrated.zip`：分页模式下第 2 章超长单段自动按中文句末标点切分为 **19 页**，截屏确认每页末尾落在完整中文句号处、无文字溢出、无内嵌上下滚动；第 1 章插图页点击右侧 28% 翻页区直接翻入第 3/3 页（0 误触大图灯箱），点击中部正常弹出灯箱；平滑跨入第 3 章（无空白章尾页），全书末页正常展示「—— 全书完 —— / 返回书库」。 | **通过** |
 | **4. 跨端设置同步（Android ↔ Server ↔ Web）** | 在真机修改「宽松边距 (`30`) + 衬线宋体 (`serif`)」，`/api/v1/sync/state` 立即持久化新字段；反向通过服务端提交 `firstLineIndent: false, paragraphSpacing: 20, horizontalMargin: 22, fontFamily: "sans"` 后在真机点击「立即同步进度与设置」，`shared_prefs/reader.xml` 实测已双向更新为一致值。 | **通过** |
-| **5. 稳定性与环境清理** | 全流程结束后执行 `adb -s 8XLJ5HMBY9K7EY5T logcat -b crash -d` 确认 **0 崩溃**；已停止临时 `yueye-server` 后台进程、清理 `d:\阅读\.verify-tmp`、移除 `adb reverse` 并清理真机 `/sdcard/Download/yueye-test/` 临时测试目录。 | **通过** |
+| **5. 稳定性与环境清理** | 全流程结束后执行 `adb -s <ADB_SERIAL> logcat -b crash -d` 确认 **0 崩溃**；已停止临时 `yueye-server` 后台进程、清理 `d:\阅读\.verify-tmp`、移除 `adb reverse` 并清理真机 `/sdcard/Download/yueye-test/` 临时测试目录。 | **通过** |

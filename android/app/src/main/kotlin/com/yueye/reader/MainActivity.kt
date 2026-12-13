@@ -6,7 +6,6 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +21,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.graphics.toColorInt
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import coil.Coil
@@ -238,7 +239,7 @@ class MainActivity : ComponentActivity() {
             ),
             forReader = false
         )
-        palette.isDark to Color.parseColor(palette.hex.background)
+        palette.isDark to palette.hex.background.toColorInt()
     }.getOrDefault(false to Color.WHITE)
 
     /** 同步系统边到边明暗样式与窗口底色，彻底消除浅/深主题冷启白闪与深底黑字状态栏。 */
@@ -249,7 +250,7 @@ class MainActivity : ComponentActivity() {
             SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         }
         enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
-        window.setBackgroundDrawable(ColorDrawable(bgInt))
+        window.setBackgroundDrawable(bgInt.toDrawable())
         window.decorView.setBackgroundColor(bgInt)
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = !isDark

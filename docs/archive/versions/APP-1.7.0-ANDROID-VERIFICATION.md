@@ -57,7 +57,7 @@
 
 ## 三、真机 R8 Release 全链路实测与截屏视觉自审
 
-- **测试设备**：ADB `8XLJ5HMBY9K7EY5T`（Android 14，1080×2460，144Hz，手势导航）。
+- **测试设备**：ADB `<ADB_SERIAL>`（Android 14，1080×2460，144Hz，手势导航）。
 - **安装校验**：`adb install -r artifacts/yueye-1.7.0-release-debugsigned.apk` 直装成功，`dumpsys package com.yueye.reader` 确认 `versionCode=17`、`versionName=1.7.0`。
 
 ### 3.1 1.7.0 七大功能模块真机逐项验证（全部截屏经 `read_file` 人工视觉自审）

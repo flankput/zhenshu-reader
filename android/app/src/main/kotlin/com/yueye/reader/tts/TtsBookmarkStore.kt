@@ -2,6 +2,7 @@ package com.yueye.reader.tts
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import org.json.JSONObject
 
 /**
@@ -109,7 +110,7 @@ class TtsBookmarkStore(private val prefs: SharedPreferences) {
 
     fun save(point: TtsResumePoint) {
         if (point.bookId.isBlank()) return
-        prefs.edit().putString(keyFor(point.bookId), point.toJson().toString()).apply()
+        prefs.edit { putString(keyFor(point.bookId), point.toJson().toString()) }
     }
 
     fun load(bookId: String): TtsResumePoint? {
@@ -119,16 +120,16 @@ class TtsBookmarkStore(private val prefs: SharedPreferences) {
 
     fun remove(bookId: String) {
         if (bookId.isBlank()) return
-        prefs.edit().remove(keyFor(bookId)).apply()
+        prefs.edit { remove(keyFor(bookId)) }
     }
 
     fun removeAll(bookIds: Collection<String>) {
         if (bookIds.isEmpty()) return
-        val editor = prefs.edit()
-        bookIds.forEach { id ->
-            if (id.isNotBlank()) editor.remove(keyFor(id))
+        prefs.edit {
+            bookIds.forEach { id ->
+                if (id.isNotBlank()) remove(keyFor(id))
+            }
         }
-        editor.apply()
     }
 
     /**

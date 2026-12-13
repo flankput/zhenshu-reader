@@ -95,7 +95,9 @@ class ReaderTtsService : Service() {
                             old.chapterTitle == new.chapterTitle &&
                             old.waitingChapter == new.waitingChapter &&
                             old.chapterError == new.chapterError &&
-                            old.speechRate == new.speechRate
+                            old.speechRate == new.speechRate &&
+                            old.isWebSession == new.isWebSession &&
+                            old.isPrivateSession == new.isPrivateSession
                     }
                     .collect { state ->
                         if (!state.active) {
@@ -172,11 +174,26 @@ class ReaderTtsService : Service() {
                 .setState(pbState, PlaybackState.PLAYBACK_POSITION_UNKNOWN, speed)
                 .build()
         )
+        val displayTitle = if (state.isPrivateSession) {
+            "无痕朗读"
+        } else {
+            state.chapterTitle.ifBlank { state.bookTitle.ifBlank { "枕书听书" } }
+        }
+        val displayArtist = if (state.isPrivateSession) {
+            "枕书无痕模式"
+        } else {
+            state.bookTitle.ifBlank { "枕书" }
+        }
+        val displayAlbum = when {
+            state.isPrivateSession -> "枕书无痕听书"
+            state.isWebSession -> "枕书网页听书"
+            else -> "枕书离线听书"
+        }
         session.setMetadata(
             MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, state.chapterTitle.ifBlank { state.bookTitle.ifBlank { "枕书听书" } })
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, state.bookTitle.ifBlank { "枕书" })
-                .putString(MediaMetadata.METADATA_KEY_ALBUM, "枕书离线听书")
+                .putString(MediaMetadata.METADATA_KEY_TITLE, displayTitle)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, displayArtist)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, displayAlbum)
                 .build()
         )
         session.isActive = state.active
@@ -228,7 +245,7 @@ class ReaderTtsService : Service() {
                 "听书朗读",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "离线听书后台朗读控制通知"
+                description = "离线与网页听书后台朗读控制通知"
                 setShowBadge(false)
             }
             manager.createNotificationChannel(channel)
@@ -289,12 +306,17 @@ class ReaderTtsService : Service() {
             state.isPlaying -> "朗读中"
             else -> "已暂停"
         }
-        val subtitle = buildString {
-            if (state.chapterTitle.isNotBlank()) {
-                append(state.chapterTitle)
-                append(" · ")
+        val notifTitle = if (state.isPrivateSession) "无痕朗读" else state.bookTitle.ifBlank { "枕书听书" }
+        val subtitle = if (state.isPrivateSession) {
+            "枕书网页听书 · $statusSuffix"
+        } else {
+            buildString {
+                if (state.chapterTitle.isNotBlank()) {
+                    append(state.chapterTitle)
+                    append(" · ")
+                }
+                append(statusSuffix)
             }
-            append(statusSuffix)
         }
 
         val mediaStyle = Notification.MediaStyle()
@@ -305,7 +327,7 @@ class ReaderTtsService : Service() {
 
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(playPauseIcon)
-            .setContentTitle(state.bookTitle.ifBlank { "枕书听书" })
+            .setContentTitle(notifTitle)
             .setContentText(subtitle)
             .setContentIntent(contentPi)
             .setCategory(Notification.CATEGORY_TRANSPORT)

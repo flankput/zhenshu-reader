@@ -18,7 +18,7 @@
 ## 升级与原数据
 
 1. 先用 Reader222 模拟器 emulator-5582，Android 13，WebView 101.0.4951.61，720×1440。保留 2.2.2 Debug 的本地测试样本 D:/dev/yueye222/sample230.tar，核对归档条目。升级后 2 本书、5 个收藏、1 个书签、1 条带笔记划线，15 个文件摘要全部一致。见 emu-before.json、emu-after.json 和对应 emu-metrics 文件。
-2. 用 adb devices -l 核对真机 22041216C，Android 14，WebView 130.0.6723.86。指定设备执行 adb -s 8XLJ5HMBY9K7EY5T install -r，未卸载、未清数据。初始 Release 的 base.apk 与 2.2.2 归档一致。因 Release 不允许 run-as，先在原版本号覆盖同签名 2.2.2 Debug 以便只读采集摘要，再升级 2.3.0 Debug，完成测试和清理后装最终 Release。
+2. 用 adb devices -l 核对真机 22041216C，Android 14，WebView 130.0.6723.86。指定设备执行 adb -s <ADB_SERIAL> install -r，未卸载、未清数据。初始 Release 的 base.apk 与 2.2.2 归档一致。因 Release 不允许 run-as，先在原版本号覆盖同签名 2.2.2 Debug 以便只读采集摘要，再升级 2.3.0 Debug，完成测试和清理后装最终 Release。
 3. 对照 phone-before.json、phone-after.json、phone-clean.json 及对应 phone-metrics 文件。书库和网站收藏共 91 个文件，90 个摘要相同。唯一变化为 web.json，按同摘要副本对照，268 个目录项相同，原字段值保留，新增 pendingFrom、reliable、rendered，见 phone-index.txt。清理后与首次升级后 91 项一致。后续已减少无变化时重写索引。
 
 | 真机项目 | 旧版 | 升级后 | 清理后 |

@@ -2,6 +2,7 @@ package com.yueye.reader.online
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jsoup.nodes.Document
@@ -33,7 +34,7 @@ object Sites {
         epoch = store.getLong("epoch", 0L)
         if (epoch == 0L) {
             epoch = System.currentTimeMillis()
-            store.edit().putLong("epoch", epoch).apply()
+            store.edit { putLong("epoch", epoch) }
         }
         preferences = store
     }
@@ -41,7 +42,7 @@ object Sites {
     @Synchronized
     fun invalidate() {
         epoch = maxOf(epoch + 1L, System.currentTimeMillis())
-        preferences?.edit()?.putLong("epoch", epoch)?.apply()
+        preferences?.edit { putLong("epoch", epoch) }
     }
 
     fun session(): Long = epoch

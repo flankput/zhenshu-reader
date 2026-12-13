@@ -10,7 +10,7 @@
 | [yueye-server-windows-amd64.exe](../artifacts/yueye-server-windows-amd64.exe) | `0.3.0` / `windows/amd64`（零 CGO 纯 Go SQLite） | `10,853,376` 字节 | `4bec400daf6b696f55fd6bc52c8913e7456b94d571f966b9166abf75ed704e88` |
 | [yueye-0.3.0-debug.apk](../artifacts/yueye-0.3.0-debug.apk) | `0.3.0` / `versionCode = 4` / `com.yueye.reader`（minSdk 26 / targetSdk 36） | `26,815,686` 字节 | `8914f70d6e1a1dbc075950e16beada473a4af8a678ae5b5c9ce4b7199bf4a892` |
 | Linux 交叉编译验证 | `linux/amd64` (`10,539,192` 字节) · `linux/arm64` (`9,961,656` 字节) | 已通过 `CGO_ENABLED=0` 交叉编译验证 | — |
-| 真机覆盖安装校验 | Android 14 真机（`22041216C` / `xaga`，序列号 `8XLJ5HMBY9K7EY5T`）从 `0.2.1 / 3` 覆盖升级至 `0.3.0 / 4` 成功，设备 `/data/app/.../base.apk` SHA-256 与交付 APK 完全一致。 | — | `8914f70d6e1a1dbc075950e16beada473a4af8a678ae5b5c9ce4b7199bf4a892` |
+| 真机覆盖安装校验 | Android 14 真机（`22041216C` / `xaga`，序列号 `<ADB_SERIAL>`）从 `0.2.1 / 3` 覆盖升级至 `0.3.0 / 4` 成功，设备 `/data/app/.../base.apk` SHA-256 与交付 APK 完全一致。 | — | `8914f70d6e1a1dbc075950e16beada473a4af8a678ae5b5c9ce4b7199bf4a892` |
 
 ## 本次实现摘要
 
@@ -47,7 +47,7 @@
 ## 本机 + 真机 + Web 端到端实测
 
 - **服务端环境**：本机运行 `artifacts/yueye-server-windows-amd64.exe serve`，只读扫描测试书库目录（`pdf-20-chapters.pdf`、`long-novel.txt`、图文文件夹 `长夜行舟/`），启动耗时 `10ms`（增量缓存重扫 `1ms`），自动探测并打印本机地址 `http://127.0.0.1:8080` 及局域网 Wi-Fi 地址 `http://192.168.183.120:8080`；真机通过 `adb reverse tcp:8080 tcp:8080` 直连。
-- **真机环境**：`22041216C / xaga`（Android 14，序列号 `8XLJ5HMBY9K7EY5T`）。
+- **真机环境**：`22041216C / xaga`（Android 14，序列号 `<ADB_SERIAL>`）。
 - **Web 环境**：`pnpm run preview -- --port 4173`（生产构建 `dist/`，Headless Chrome 412×915 移动视口实测）。
 
 | 验收项 | 实测过程与观察结果 | 实测截图 / 证据 |
@@ -59,4 +59,4 @@
 | Web 生产构建登录并拉取一致的第 17 章进度 | 在 `http://127.0.0.1:4173`（412×915）进入设置页验证 `v0.3.0 · 原型` 并登录 `http://127.0.0.1:8080`；进入导入页「从电脑书库导入」可见 `pdf-20-chapters` 标注云端进度 `81%`，点击「拉取阅读」后复用 0.2.1 PDF 引擎提取图文并直接落位于 **`第17章 崩溃回归`**（`第 17 章 / 共 20 章 · 已读 79% · 7 张图`），全程 **0 控制台报错、0 坏图**。 | [Web 设置已登录](../artifacts/verification/0.3.0/07-web-settings-connected.png) · [Web 第 17 章一致进度](../artifacts/verification/0.3.0/08-web-ch17-synced.png) |
 | 停止服务端：纯离线可读与离线补传队列 | 停止 `yueye-server.exe`（确认 `127.0.0.1:8080` 不可达）后冷重启真机 App，点击继续阅读秒开 `pdf-20-chapters` 的 `第17章 崩溃回归` 不阻塞；在纯离线状态下跳至 `第18章 边界之后` 并返回设置页，明确显示 **`离线待补传队列：1 项（连上电脑后自动补传）`**。 | [断服纯离线可读](../artifacts/verification/0.3.0/09-android-offline-readable.png) · [离线待补传队列](../artifacts/verification/0.3.0/10-android-offline-queue.png) |
 | 重启服务端：重连自动补传队列清零 | 重新启动 `yueye-server.exe` 后在真机点击「立即同步进度与设置」，待补传队列清零并显示 `同步完成（拉取 0 条进度，上报 1 条）`；查询服务端 `/api/v1/sync/state` 确认 `chapterIndex` 已更新为 `18`（`percent: 85.71`，锚点 `第18章正文开始...`）。 | [重启补传完成](../artifacts/verification/0.3.0/11-android-reconnected-flushed.png) |
-| 真机崩溃日志检查 | 全流程结束后执行 `adb -s 8XLJ5HMBY9K7EY5T logcat -b crash -d`，**零 FATAL / 零 `com.yueye.reader` 崩溃记录**。 | 命令行实测记录 |
+| 真机崩溃日志检查 | 全流程结束后执行 `adb -s <ADB_SERIAL> logcat -b crash -d`，**零 FATAL / 零 `com.yueye.reader` 崩溃记录**。 | 命令行实测记录 |

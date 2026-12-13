@@ -76,7 +76,10 @@ data class TtsPlaybackState(
     val sleepRemainingPausedMs: Long = 0L,
     val statusMessage: String? = null,
     val waitingChapter: Int? = null,
-    val chapterError: String? = null
+    val chapterError: String? = null,
+    val isWebSession: Boolean = false,
+    val isPrivateSession: Boolean = false,
+    val webChapterKey: String = ""
 )
 
 data class TtsQueuePosition(
@@ -786,6 +789,12 @@ object ReaderTtsManager {
     private var playingSegmentStartElapsedMs: Long = 0L
     private var statsFlushJob: Job? = null
 
+    private var webSessionActive = false
+    private var webPrivateMode = false
+    private var webChapterData: WebTtsChapterData? = null
+    private var webProvider: WebTtsChapterProvider? = null
+    private var webChapterJob: Job? = null
+
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var resumeAfterTransientLoss = false
@@ -840,6 +849,12 @@ object ReaderTtsManager {
         val ctx = context.applicationContext
         appContext = ctx
         ensureBookmarkStore(ctx)
+        webChapterJob?.cancel()
+        webChapterJob = null
+        webSessionActive = false
+        webPrivateMode = false
+        webChapterData = null
+        webProvider = null
         val blocks = if (book.online == null) book.blocks.groupBy { it.chapter } else
             mapOf(startChapter to sliceChapterBlocks(book.chapters, book.blocks, startChapter))
         val firstPos = findSpeakableAtOrAfter(book.chapters, blocks, startChapter, startLocalBlock)
@@ -908,7 +923,10 @@ object ReaderTtsManager {
             sleepRemainingPausedMs = 0L,
             statusMessage = null,
             waitingChapter = null,
-            chapterError = null
+            chapterError = null,
+            isWebSession = false,
+            isPrivateSession = false,
+            webChapterKey = ""
         )
         if (restoredSleep.sleepDeadlineMs > 0L) {
             scheduleSleepJob(restoredSleep.sleepDeadlineMs)
@@ -916,6 +934,145 @@ object ReaderTtsManager {
         startListeningStatsTimer()
         prefetchNext()
         ensureEngineAndSpeak(ctx)
+    }
+
+    private fun buildWebChapterSyntheticBook(data: WebTtsChapterData): Pair<Book, Map<Int, List<Block>>> {
+        val blocks = data.lines.indices.map { idx ->
+            Block(index = idx, chapter = 0, start = 0L, end = data.lines[idx].length.toLong(), kind = BlockKind.PARAGRAPH)
+        }
+        val chapters = listOf(Chapter(index = 0, title = data.chapterTitle, start = 0L, end = 0L, blockStart = 0, blockEnd = blocks.size))
+        val book = Book(
+            id = "web-tts:${data.chapterKey}",
+            title = data.bookTitle.ifBlank { data.chapterTitle },
+            format = "WEB",
+            sourceName = "web",
+            chapters = chapters,
+            blocks = blocks,
+            images = emptySet(),
+            cover = null,
+            missingImages = emptyList(),
+            bytes = 0L,
+            createdAt = 0L,
+            lastReadAt = 0L,
+            chapterIndex = 0,
+            percent = 0f,
+            anchor = "",
+            scroll = 0
+        )
+        return book to mapOf(0 to blocks)
+    }
+
+    fun startWeb(
+        context: Context,
+        chapter: WebTtsChapterData,
+        privateMode: Boolean,
+        speechRate: Float,
+        voiceName: String,
+        startLocalBlock: Int = 0,
+        startRawCharOffset: Int = 0,
+        pitch: Float = 1.0f,
+        provider: WebTtsChapterProvider
+    ) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        webChapterJob?.cancel()
+        webChapterJob = null
+        flushListeningStats(stopTimer = true)
+
+        val (syntheticBook, blocks) = buildWebChapterSyntheticBook(chapter)
+        val firstPos = findSpeakableAtOrAfter(syntheticBook.chapters, blocks, 0, startLocalBlock)
+        if (firstPos == null) {
+            _state.value = _state.value.copy(statusMessage = "当前章节没有可朗读的正文")
+            return
+        }
+
+        webSessionActive = true
+        webPrivateMode = privateMode
+        webChapterData = chapter
+        webProvider = provider
+        currentBook = syntheticBook
+        currentRepo = null
+        consecutiveErrors = 0
+        blocksByChapter = blocks
+        pendingChapter = null
+        prefetchJob?.cancel()
+
+        val effectiveOffset = if (firstPos.localBlockIndex == startLocalBlock) {
+            startRawCharOffset.coerceAtLeast(0)
+        } else 0
+
+        activeUtteranceId = null
+        speakJob?.cancel()
+        runCatching { tts?.stop() }
+
+        loadedBlockKey = null
+        currentSpokenMap = null
+        currentSentences = emptyList()
+        currentSentenceIndex = 0
+        currentIntraSentenceRawOffset = effectiveOffset
+        currentSpokenOffsetInSentence = 0
+        activeUtteranceBaseOffset = 0
+        activeUtteranceStartElapsedMs = 0L
+        activeUtteranceSpokenLength = 0
+        receivedRangeStartForUtterance = false
+        pendingStartRawCharOffset = effectiveOffset
+        pendingJumpToLastSentence = false
+
+        val clampedRate = clampTtsSpeechRate(speechRate)
+        val clampedPitch = clampTtsPitch(pitch)
+        val prev = _state.value
+        val restoredSleep = restoreSleepTimerOnResume(
+            prev.sleepOption,
+            prev.sleepDeadlineMs,
+            prev.sleepRemainingPausedMs,
+            System.currentTimeMillis()
+        )
+        _state.value = prev.copy(
+            active = true,
+            isPlaying = true,
+            bookId = syntheticBook.id,
+            bookTitle = chapter.bookTitle.ifBlank { chapter.chapterTitle },
+            chapterIndex = 0,
+            chapterTitle = chapter.chapterTitle,
+            localBlockIndex = firstPos.localBlockIndex,
+            sentenceIndex = 0,
+            sentenceCount = 0,
+            activeRawCharStart = effectiveOffset,
+            activeRawCharEnd = effectiveOffset,
+            spokenRawCharCursor = effectiveOffset,
+            speechRate = clampedRate,
+            pitch = clampedPitch,
+            voiceName = voiceName,
+            sleepDeadlineMs = restoredSleep.sleepDeadlineMs,
+            sleepRemainingPausedMs = 0L,
+            statusMessage = null,
+            waitingChapter = null,
+            chapterError = null,
+            isWebSession = true,
+            isPrivateSession = privateMode,
+            webChapterKey = chapter.chapterKey
+        )
+        if (restoredSleep.sleepDeadlineMs > 0L) {
+            scheduleSleepJob(restoredSleep.sleepDeadlineMs)
+        }
+        startListeningStatsTimer()
+        ensureEngineAndSpeak(ctx)
+    }
+
+    fun stopWebSession() {
+        webChapterJob?.cancel()
+        webChapterJob = null
+        if (webSessionActive || _state.value.isWebSession) {
+            stop(statusNotice = null, persistProgress = false)
+            currentBook = null
+            blocksByChapter = emptyMap()
+        } else if (!_state.value.active && _state.value.statusMessage != null) {
+            clearStatusMessage()
+        }
+        webSessionActive = false
+        webPrivateMode = false
+        webChapterData = null
+        webProvider = null
     }
 
     fun togglePlayPause() {
@@ -1031,16 +1188,18 @@ object ReaderTtsManager {
 
     fun stop(statusNotice: String? = null, persistProgress: Boolean = true) {
         pendingChapter = null
+        webChapterJob?.cancel()
+        webChapterJob = null
         prefetchJob?.cancel()
         resumeAfterTransientLoss = false
         consecutiveErrors = 0
-        if (persistProgress && _state.value.active && _state.value.isPlaying) {
+        if (persistProgress && !webSessionActive && !webPrivateMode && _state.value.active && _state.value.isPlaying) {
             snapshotCurrentOffsetForInterrupt()
         }
         flushListeningStats(stopTimer = true)
         val prev = _state.value
         val book = currentBook
-        if (persistProgress && book != null && prev.active) {
+        if (persistProgress && !webSessionActive && !webPrivateMode && book != null && prev.active) {
             val cursorRaw = prev.spokenRawCharCursor.coerceAtLeast(prev.activeRawCharStart)
             saveBookmarkNow(book.id, prev.chapterIndex, prev.localBlockIndex, cursorRaw, currentSentenceIndex)
             persistCurrentProgress(book, TtsQueuePosition(prev.chapterIndex, prev.localBlockIndex), rawCharOffset = cursorRaw)
@@ -1048,6 +1207,10 @@ object ReaderTtsManager {
             pendingPersistJob?.cancel()
             pendingPersistJob = null
         }
+        webSessionActive = false
+        webPrivateMode = false
+        webChapterData = null
+        webProvider = null
         activeUtteranceId = null
         speakJob?.cancel()
         sleepJob?.cancel()
@@ -1080,7 +1243,8 @@ object ReaderTtsManager {
         )
         appContext?.let { ctx ->
             runCatching {
-                ctx.stopService(Intent(ctx, ReaderTtsService::class.java))
+                val stopIntent = Intent(ctx, ReaderTtsService::class.java)
+                ctx.stopService(stopIntent)
             }
         }
     }
@@ -1161,7 +1325,11 @@ object ReaderTtsManager {
         }
         val prevPos = findPreviousSpeakable(book.chapters, blocksByChapter, cur.chapterIndex, cur.localBlockIndex)
         if (prevPos == null) {
-            if (book.online != null) requestChapter(ChapterRequest(cur.chapterIndex - 1, true, false))
+            if (webSessionActive) {
+                requestWebChapter(forward = false, jumpToLastSentence = true, automatic = false)
+            } else if (book.online != null) {
+                requestChapter(ChapterRequest(cur.chapterIndex - 1, true, false))
+            }
             return
         }
         jumpToPosition(prevPos, persistProgress = true, jumpToLastSentence = true)
@@ -1203,7 +1371,11 @@ object ReaderTtsManager {
         }
         val nextPos = findNextSpeakable(book.chapters, blocksByChapter, cur.chapterIndex, cur.localBlockIndex)
         if (nextPos == null) {
-            if (book.online != null) requestChapter(ChapterRequest(cur.chapterIndex + 1, false, false))
+            if (webSessionActive) {
+                requestWebChapter(forward = true, jumpToLastSentence = false, automatic = false)
+            } else if (book.online != null) {
+                requestChapter(ChapterRequest(cur.chapterIndex + 1, false, false))
+            }
             return
         }
         jumpToPosition(nextPos, persistProgress = true, jumpToLastSentence = false)
@@ -1213,6 +1385,10 @@ object ReaderTtsManager {
         val book = currentBook ?: return
         val cur = _state.value
         if (!cur.active) return
+        if (webSessionActive) {
+            requestWebChapter(forward = false, jumpToLastSentence = false, automatic = false)
+            return
+        }
         if (book.online != null) return requestChapter(ChapterRequest(cur.chapterIndex - 1, false, false))
         for (target in (cur.chapterIndex - 1) downTo 0) {
             val pos = findChapterSpeakableStart(book.chapters, blocksByChapter, target)
@@ -1227,6 +1403,10 @@ object ReaderTtsManager {
         val book = currentBook ?: return
         val cur = _state.value
         if (!cur.active) return
+        if (webSessionActive) {
+            requestWebChapter(forward = true, jumpToLastSentence = false, automatic = false)
+            return
+        }
         if (book.online != null) return requestChapter(ChapterRequest(cur.chapterIndex + 1, false, false))
         for (target in (cur.chapterIndex + 1) until book.chapters.size) {
             val pos = findChapterSpeakableStart(book.chapters, blocksByChapter, target)
@@ -1339,7 +1519,7 @@ object ReaderTtsManager {
             statsFlushJob = null
             playingSegmentStartElapsedMs = 0L
         }
-        if (startMs <= 0L) return
+        if (startMs <= 0L || !shouldRecordTtsListeningStats(webPrivateMode)) return
         val now = SystemClock.elapsedRealtime()
         val deltaSec = ((now - startMs) / 1000L).coerceAtLeast(0L)
         if (!stopTimer) {
@@ -1348,6 +1528,73 @@ object ReaderTtsManager {
         if (deltaSec > 0L && !bookId.isNullOrBlank()) {
             scope.launch(Dispatchers.IO) {
                 runCatching { ReadingStatsRepository.default.recordListeningSeconds(bookId, deltaSec) }
+            }
+        }
+    }
+
+    private fun requestWebChapter(forward: Boolean, jumpToLastSentence: Boolean, automatic: Boolean) {
+        val provider = webProvider ?: return
+        val curData = webChapterData ?: return
+        val curState = _state.value
+        if (!curState.active || !webSessionActive) return
+        if (automatic && curState.sleepOption == TtsSleepOption.END_OF_CHAPTER) {
+            stop(statusNotice = "本章朗读完毕，已自动停止", persistProgress = false)
+            return
+        }
+        if (isSleepDeadlineExpired(curState.sleepDeadlineMs, System.currentTimeMillis())) {
+            stop(statusNotice = "定时休眠已到，已停止听书", persistProgress = false)
+            return
+        }
+        activeUtteranceId = null
+        activeUtteranceStartElapsedMs = 0L
+        speakJob?.cancel()
+        runCatching { tts?.stop() }
+        webChapterJob?.cancel()
+        webChapterJob = scope.launch {
+            val result = try {
+                if (forward) provider.loadNextChapter(curData.chapterKey)
+                else provider.loadPreviousChapter(curData.chapterKey)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Exception) {
+                val msg = err.message?.takeIf { it.isNotBlank() && !it.contains("://") }?.take(100)
+                    ?: "章节加载失败，已暂停听书"
+                WebTtsNextChapterResult.Blocked(msg, endOfCatalog = false)
+            }
+            if (!isActive || !webSessionActive || !_state.value.active) return@launch
+            when (result) {
+                is WebTtsNextChapterResult.Loaded -> {
+                    val nextData = result.chapter
+                    val (syntheticBook, blocks) = buildWebChapterSyntheticBook(nextData)
+                    val targetPos = if (jumpToLastSentence) {
+                        findPreviousSpeakable(syntheticBook.chapters, blocks, 0, blocks[0]?.size ?: 0)
+                    } else {
+                        findSpeakableAtOrAfter(syntheticBook.chapters, blocks, 0, 0)
+                    }
+                    if (targetPos == null) {
+                        pause(statusNotice = "目标章节没有可朗读正文，已暂停听书")
+                        return@launch
+                    }
+                    webChapterData = nextData
+                    currentBook = syntheticBook
+                    blocksByChapter = blocks
+                    _state.value = _state.value.copy(
+                        bookId = syntheticBook.id,
+                        bookTitle = nextData.bookTitle.ifBlank { nextData.chapterTitle },
+                        chapterTitle = nextData.chapterTitle,
+                        webChapterKey = nextData.chapterKey,
+                        statusMessage = null
+                    )
+                    provider.onChapterSwitched(nextData.chapterKey, targetPos.localBlockIndex, 0)
+                    jumpToPosition(targetPos, persistProgress = !webPrivateMode, jumpToLastSentence = jumpToLastSentence)
+                }
+                is WebTtsNextChapterResult.Blocked -> {
+                    if (result.endOfCatalog) {
+                        stop(statusNotice = result.reason, persistProgress = false)
+                    } else {
+                        pause(statusNotice = result.reason)
+                    }
+                }
             }
         }
     }
@@ -1472,7 +1719,12 @@ object ReaderTtsManager {
     private suspend fun readSpeechBlock(book: Book, block: Block): Pair<SpokenTextMap, List<TtsSentence>>? =
         try {
             withContext(Dispatchers.IO) {
-                segmentBlockForSpeech(BookParser.readBlock(book.source(block.chapter), block))
+                val raw = if (webSessionActive) {
+                    webChapterData?.lines?.getOrNull(block.index).orEmpty()
+                } else {
+                    BookParser.readBlock(book.source(block.chapter), block)
+                }
+                segmentBlockForSpeech(raw)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -1856,7 +2108,11 @@ object ReaderTtsManager {
                 stop(statusNotice = "本章朗读完毕，已自动停止")
             }
             TtsAdvanceOutcome.EndOfBook -> {
-                stop(statusNotice = "全书朗读完毕")
+                if (webSessionActive) {
+                    requestWebChapter(forward = true, jumpToLastSentence = false, automatic = true)
+                } else {
+                    stop(statusNotice = "全书朗读完毕")
+                }
             }
         }
     }
@@ -1868,6 +2124,7 @@ object ReaderTtsManager {
         rawCharOffset: Int,
         sentenceIndex: Int
     ) {
+        if (!shouldWriteTtsBookmark(webSessionActive, webPrivateMode)) return
         val store = bookmarkStore ?: appContext?.let { ensureBookmarkStore(it) } ?: return
         runCatching {
             store.save(
@@ -1884,6 +2141,15 @@ object ReaderTtsManager {
     }
 
     private fun persistCurrentProgress(book: Book, pos: TtsQueuePosition, rawCharOffset: Int = 0) {
+        if (webSessionActive) {
+            if (!webPrivateMode) {
+                val key = webChapterData?.chapterKey ?: _state.value.webChapterKey
+                if (key.isNotBlank()) {
+                    webProvider?.onProgressUpdate(key, pos.localBlockIndex, rawCharOffset.coerceAtLeast(0))
+                }
+            }
+            return
+        }
         val repo = currentRepo ?: return
         lastProgressPersistElapsedMs = SystemClock.elapsedRealtime()
         val chBlocks = blocksByChapter[pos.chapterIndex].orEmpty()

@@ -3,6 +3,7 @@ package com.yueye.reader.core
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Xml
+import androidx.core.graphics.scale
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.ByteArrayInputStream
@@ -301,7 +302,7 @@ object DocxImporter {
                 val scale = MAX_RENDER_EDGE.toDouble() / curLongest.toDouble()
                 val w = (decoded.width * scale).toInt().coerceAtLeast(1)
                 val h = (decoded.height * scale).toInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(decoded, w, h, true)
+                decoded.scale(w, h)
             } else {
                 decoded
             }

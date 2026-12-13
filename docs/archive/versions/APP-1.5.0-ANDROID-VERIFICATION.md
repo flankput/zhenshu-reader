@@ -74,7 +74,7 @@
 
 ## 四、真机端到端实测、流畅度对比与截屏自审（合成样例 · 脱敏）
 
-- **测试设备**：ADB `8XLJ5HMBY9K7EY5T`（Android 14，1080×2460，手势导航，全部使用 AI 合成样例，无个人隐私数据）。
+- **测试设备**：ADB `<ADB_SERIAL>`（Android 14，1080×2460，手势导航，全部使用 AI 合成样例，无个人隐私数据）。
 - **安装校验**：Debug 与 R8 Release 双包均通过 `adb install -r` 直装覆盖成功，`dumpsys package com.yueye.reader` 实测 `versionCode=12`、`versionName=1.5.0`。
 
 ### 4.1 流畅度不退化复测（21 次固定交互 `dumpsys gfxinfo`）
@@ -106,7 +106,7 @@
 3. **复审攻防闭环修复 #3（通知栏媒体控制、权限拒绝降级与鲁棒性加固）**：
    - 真机实测撤销 `POST_NOTIFICATIONS`（`granted=false`）后点击听书：零崩溃且前台持续自动翻页朗读；
    - 真机下拉通知栏实测暴露 MIUI/Android 14 下普通通知样式折叠隐藏 4 枚播控按钮与 `vis=PRIVATE` 锁屏遮蔽问题，升级 `Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2)` + `CATEGORY_TRANSPORT` + `VISIBILITY_PUBLIC` 后复测，通知栏首屏直出 `⏮ / ⏸ / ⏭` 紧致播控，真机实点「暂停 → 后台继续 → 上一章 → 点击卡片回前台 → 退出停服」全链路双向同步通过且服务彻底注销（`(nothing)`）；
-   - 同步根治连续二次换自定义封面时 `Book` 相等跳过重组与 Coil 缓存未失效问题（`customCoverUpdatedAt` + 移除主线程 `File.isFile`/`lastModified` 磁盘调用）、流式有界封面读取与极端宽高比降采样防 OOM（`computeCoverSampleSize`）、自定义封面魔数文件头校验（`isSupportedImageHeader` 校验 JPEG/PNG/GIF/WebP/BMP/HEIF/AVIF）与 Android 端解码失败拒绝覆写保护（已在真机 `8XLJ5HMBY9K7EY5T` 实点伪装 `.jpg` 文本与合法 PNG 头损坏体，分别实拍确认 Snackbar 展示 `所选文件不是有效的图片格式` 与 `封面图片损坏或无法解码` 且原封面无损）、换封面/追加章节目标书籍 ID `rememberSaveable` 防重建丢失、EPUB 内部 DTD 子集与 GBK/UTF-16 编码解析、TTS 暂停/停止进度落盘与连续错误熔断、搜索脉冲零逐帧重组零文字回流、分页点击区相对容器偏移修正及批量多选切书单自动清空防误删。
+   - 同步根治连续二次换自定义封面时 `Book` 相等跳过重组与 Coil 缓存未失效问题（`customCoverUpdatedAt` + 移除主线程 `File.isFile`/`lastModified` 磁盘调用）、流式有界封面读取与极端宽高比降采样防 OOM（`computeCoverSampleSize`）、自定义封面魔数文件头校验（`isSupportedImageHeader` 校验 JPEG/PNG/GIF/WebP/BMP/HEIF/AVIF）与 Android 端解码失败拒绝覆写保护（已在真机 `<ADB_SERIAL>` 实点伪装 `.jpg` 文本与合法 PNG 头损坏体，分别实拍确认 Snackbar 展示 `所选文件不是有效的图片格式` 与 `封面图片损坏或无法解码` 且原封面无损）、换封面/追加章节目标书籍 ID `rememberSaveable` 防重建丢失、EPUB 内部 DTD 子集与 GBK/UTF-16 编码解析、TTS 暂停/停止进度落盘与连续错误熔断、搜索脉冲零逐帧重组零文字回流、分页点击区相对容器偏移修正及批量多选切书单自动清空防误删。
 4. **全场景逐屏自审通过**：
    - **默认首屏零噪音 & 三页大标题齐平**：未建书单时书架首屏与 1.4.0 一致；`我的书架` `[55,152][346,248]`、`导入书籍` `[55,152][911,248]`、`设置` `[55,150][929,246]`（顶部高度一致）；导入页新增 `EPUB 电子书` 行与 `?` 弹窗完整呈现；设置页顶部 `v1.5.0` 与页底 `枕书（Zhenshu） 1.5.0` 清晰准确；
    - **EPUB 实拍**：`青溪山居手记` 水墨封面、正文行内粗斜体、湖景插图、引用块、列表与分割线完整呈现；

@@ -73,7 +73,7 @@
 
 ## 四、真机端到端实测、流畅度对比与截屏自审（合成样例 · 脱敏）
 
-- **测试设备**：ADB `8XLJ5HMBY9K7EY5T`（Android 14，1080×2460，手势导航，均使用 AI 合成样例，无个人隐私数据）。
+- **测试设备**：ADB `<ADB_SERIAL>`（Android 14，1080×2460，手势导航，均使用 AI 合成样例，无个人隐私数据）。
 - **安装校验**：Debug 与 R8 Release 双包均通过 `adb install -r` 直装覆盖成功，`dumpsys package com.yueye.reader` 实测 `versionCode=13`、`versionName=1.6.0`。
 
 ### 4.1 流畅度不退化复测（21 次固定交互 `dumpsys gfxinfo`）

@@ -40,6 +40,7 @@ internal class WebSession(context: Context, val resumeId: String?, val settings:
     var suppressed by mutableStateOf(false)
     var startBlock = 0
     var startOffset = 0
+    var startAtEnd = false
     var draft by mutableStateOf(JSONObject())
     fun site(url: String) {
         origin = runCatching { webOrigin(url) }.getOrDefault("")
@@ -84,11 +85,12 @@ internal class WebSession(context: Context, val resumeId: String?, val settings:
         if (actual!=view.url || raw.length>1800000) return null
         return runCatching { WebChapter.rendered(JSONObject(raw),actual) }.getOrNull()
     }
-    suspend fun enter(ch: WebChapter, resume: WebRecord? = null, block: Int? = null) {
+    suspend fun enter(ch: WebChapter, resume: WebRecord? = null, block: Int? = null, toEnd: Boolean = false) {
         val r = resume ?: WebRecords.find(repo,ch)
         val same = r?.entry == ch.entry
         startBlock = block ?: if (same) r!!.book.scroll else 0
         startOffset = if (same && block==null) (if(settings.scrollMode) r!!.book.offset else r!!.book.charOffset) else 0
+        startAtEnd = toEnd
         review = r?.reviewing(ch)==true
         record = r
         preview = null
@@ -290,11 +292,12 @@ internal fun BrowserReading(s: WebSession, view: WebView, url: String, navigatio
     }
     if (ch!=null && s.waiting==null) {
         WebReader(s,view,ch) { current ->
+            val latestUrl = s.chapter?.url ?: ch.url
             s.suppressed=true
             s.chapter=null
             if (current) {
                 returning=true
-                if(view.url!=ch.url) view.loadUrl(ch.url)
+                if(view.url!=latestUrl) view.loadUrl(latestUrl)
             } else if (s.resumeId!=null) close()
         }
     }

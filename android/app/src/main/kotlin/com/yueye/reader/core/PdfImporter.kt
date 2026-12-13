@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
+import androidx.core.graphics.scale
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import java.io.ByteArrayOutputStream
@@ -85,7 +88,7 @@ object PdfImporter {
                 val scale = minOf(1.0, MAX_RENDER_EDGE.toDouble() / maxOf(pdfPage.width, pdfPage.height))
                 val width = (pdfPage.width * scale).toInt().coerceAtLeast(1)
                 val height = (pdfPage.height * scale).toInt().coerceAtLeast(1)
-                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val bitmap = createBitmap(width, height)
                 try {
                     bitmap.eraseColor(Color.WHITE)
                     pdfPage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
@@ -301,7 +304,7 @@ object PdfImporter {
         val scale = MAX_RENDER_EDGE.toDouble() / longest.toDouble()
         val width = (bitmap.width * scale).toInt().coerceAtLeast(1)
         val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(bitmap, width, height, true)
+        return bitmap.scale(width, height)
     }
 
     private fun sampleBitmapGrid(bitmap: Bitmap, grid: Int = 8): IntArray {
@@ -313,7 +316,7 @@ object PdfImporter {
             val y = ((gy + 0.5f) * h / grid).toInt().coerceIn(0, h - 1)
             for (gx in 0 until grid) {
                 val x = ((gx + 0.5f) * w / grid).toInt().coerceIn(0, w - 1)
-                samples[idx++] = bitmap.getPixel(x, y)
+                samples[idx++] = bitmap[x, y]
             }
         }
         return samples

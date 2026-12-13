@@ -3,7 +3,7 @@
 .SYNOPSIS
     导出供 Gemini 桌面/网页版快速阅读分析的纯净项目包（ZIP + 单文件 Markdown 快照）。
 .DESCRIPTION
-    基于 git ls-files 收集源码、测试、脚本、配置与文档，自动排除二进制安装包、锁文件与超大文件，
+    基于 git ls-files --cached --others --exclude-standard 收集已跟踪与未忽略的新增源码、测试、脚本、配置与文档，自动排除二进制安装包、锁文件与超大文件，
     在仓库根目录生成：
       1. zhenshu-gemini-bundle.zip
       2. zhenshu-gemini-context.md
@@ -46,10 +46,10 @@ try {
         if ($pkgText -match '"version"\s*:\s*"([^"]+)"') { $webVersion = $Matches[1] }
     }
 
-    # 收集 git ls-files 中的纯净文件（禁用八进制转义以便正确处理中文文件名）
+    # 收集已跟踪及未忽略的新增纯净文件（禁用八进制转义以便正确处理中文文件名）
     $prevOutEnc = [Console]::OutputEncoding
     [Console]::OutputEncoding = $utf8NoBom
-    $tracked = git -c core.quotePath=false ls-files
+    $tracked = git -c core.quotePath=false ls-files --cached --others --exclude-standard
     [Console]::OutputEncoding = $prevOutEnc
     $maxFileBytes = 2MB
     $bundleFiles = New-Object System.Collections.Generic.List[string]
@@ -58,6 +58,9 @@ try {
         if ([string]::IsNullOrWhiteSpace($rel)) { continue }
         $norm = $rel.Replace('\', '/')
         if ($norm -eq 'pnpm-lock.yaml') { continue }
+        if ($norm -match '^\.agents/') { continue }
+        if ($norm -match '^docs/archive/') { continue }
+        if ($norm -match '^android/tools/archive/') { continue }
         if ($norm -match '\.(apk|exe|zip|keystore|jks)$') { continue }
         if ($norm -match '^artifacts/(github-221|verification)/') { continue }
 
@@ -69,10 +72,51 @@ try {
         $bundleFiles.Add($norm)
     }
 
-    $sortedFiles = $bundleFiles | Sort-Object
+    $sortedFiles = $bundleFiles | Sort-Object -Unique
+
+    # 动态选取最新 Android 设计与验收文档
+    $designDocs = @(
+        $sortedFiles |
+        Where-Object { $_ -match '^docs/APP-(\d+(?:\.\d+)*)-ANDROID-DESIGN\.md$' } |
+        Sort-Object -Descending -Property {
+            if ($_ -match '^docs/APP-(\d+(?:\.\d+)*)-ANDROID-DESIGN\.md$') {
+                $vStr = $Matches[1]
+                if ($vStr -notmatch '\.') { $vStr = "$vStr.0" }
+                [Version]$vStr
+            }
+        }
+    )
+    $verificationDocs = @(
+        $sortedFiles |
+        Where-Object { $_ -match '^docs/APP-(\d+(?:\.\d+)*)-ANDROID-VERIFICATION\.md$' } |
+        Sort-Object -Descending -Property {
+            if ($_ -match '^docs/APP-(\d+(?:\.\d+)*)-ANDROID-VERIFICATION\.md$') {
+                $vStr = $Matches[1]
+                if ($vStr -notmatch '\.') { $vStr = "$vStr.0" }
+                [Version]$vStr
+            }
+        }
+    )
+
+    $reviewDocs = @(
+        $sortedFiles |
+        Where-Object { $_ -match '^docs/APP-(\d+(?:\.\d+)*)-ANDROID-REVIEW\.md$' } |
+        Sort-Object -Descending -Property {
+            if ($_ -match '^docs/APP-(\d+(?:\.\d+)*)-ANDROID-REVIEW\.md$') {
+                $vStr = $Matches[1]
+                if ($vStr -notmatch '\.') { $vStr = "$vStr.0" }
+                [Version]$vStr
+            }
+        }
+    )
+
+    $latestDesignDoc = if ($designDocs.Count -gt 0) { $designDocs[0] } else { "docs/APP-$androidVersion-ANDROID-DESIGN.md" }
+    $latestReviewDoc = if ($reviewDocs.Count -gt 0) { $reviewDocs[0] } else { $null }
+    $latestVerificationDoc = if ($verificationDocs.Count -gt 0) { $verificationDocs[0] } else { "docs/APP-$androidVersion-ANDROID-VERIFICATION.md" }
 
     # 生成 GEMINI_GUIDE.md 内容
     $treeLines = $sortedFiles | ForEach-Object { "- $_" }
+    $reviewLine = if ($latestReviewDoc) { "`n4. ``$latestReviewDoc`` — 最新代码审查、结构重构与 Lint 治理报告" } else { "" }
     $guideContent = @"
 # 枕书（原名阅页）— Gemini 项目阅读指南
 
@@ -80,14 +124,14 @@ try {
 - **Git 分支 / 提交**：``$branch`` @ ``$commitShort``（$commitSubject）
 - **Android 版本**：``$androidVersion``（``versionCode $androidCode``）
 - **Web 原型版本**：``$webVersion``
-- **包含文件数**：$($sortedFiles.Count) 个（已自动剔除 ``.git/``、``node_modules/``、构建产物、历史 APK/EXE、锁文件及 >2MB 文件）
+- **包含文件数**：$($sortedFiles.Count) 个（已自动剔除 ``.git/``、``node_modules/``、``docs/archive/``、``android/tools/archive/``、构建产物、历史 APK/EXE、锁文件及 >2MB 文件）
 
 ## 建议阅读顺序
-1. ``README.md`` — 项目总览与三端目录
-2. ``docs/APP-2.3.0-ANDROID-DESIGN.md`` — Android 最新版设计与边界
-3. ``docs/APP-2.3.0-ANDROID-VERIFICATION.md`` — 最新真机/自动化验收状态与剩余待验证项
-4. ``android/app/build.gradle.kts`` 与 ``android/app/src/main/kotlin/com/yueye/reader/`` — 原生安卓核心源码
-5. ``src/`` 与 ``server/`` — Web 原型与电脑书库同步服务端
+1. ``README.md`` — 项目总览与三端维护状态
+2. ``$latestDesignDoc`` — Android 最新版设计与边界
+3. ``$latestVerificationDoc`` — 最新真机/自动化验收状态与剩余待验证项$reviewLine
+5. ``android/app/build.gradle.kts`` 与 ``android/app/src/main/kotlin/com/yueye/reader/`` — 原生安卓核心源码
+6. ``src/`` 与 ``server/`` — Web 原型（历史参考）与电脑书库同步服务端（按需使用）
 
 ## 文件清单
 $($treeLines -join "`n")
@@ -139,22 +183,30 @@ $($treeLines -join "`n")
     [void]$sb.AppendLine("")
 
     $inlineTargets = New-Object System.Collections.Generic.List[string]
-    $priorityDocs = @(
-        'README.md',
-        'android/README.md',
-        'server/README.md',
-        'PRODUCT.md',
-        'docs/APP-2.3.0-ANDROID-DESIGN.md',
-        'docs/APP-2.3.0-ANDROID-VERIFICATION.md',
-        'docs/APP-2.2.2-ANDROID-DESIGN.md',
+    $priorityDocs = New-Object System.Collections.Generic.List[string]
+    foreach ($p in @('README.md', 'AGENTS.md', 'android/README.md', 'server/README.md', 'PRODUCT.md')) {
+        $priorityDocs.Add($p)
+    }
+    foreach ($d in ($designDocs | Select-Object -First 2)) {
+        if (-not $priorityDocs.Contains($d)) { $priorityDocs.Add($d) }
+    }
+    foreach ($r in ($reviewDocs | Select-Object -First 2)) {
+        if (-not $priorityDocs.Contains($r)) { $priorityDocs.Add($r) }
+    }
+    foreach ($v in ($verificationDocs | Select-Object -First 2)) {
+        if (-not $priorityDocs.Contains($v)) { $priorityDocs.Add($v) }
+    }
+    foreach ($p in @(
         'package.json',
         'server/go.mod',
         'android/app/build.gradle.kts',
         'android/app/src/main/AndroidManifest.xml',
         'android/app/src/main/assets/reading.js'
-    )
+    )) {
+        if (-not $priorityDocs.Contains($p)) { $priorityDocs.Add($p) }
+    }
     foreach ($p in $priorityDocs) {
-        if ($sortedFiles -contains $p) {
+        if (($sortedFiles -contains $p) -and (-not $inlineTargets.Contains($p))) {
             $inlineTargets.Add($p)
         }
     }

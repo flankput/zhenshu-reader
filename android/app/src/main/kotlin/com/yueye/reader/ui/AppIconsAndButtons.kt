@@ -356,7 +356,8 @@ enum class AppIconToken {
     ARROW_UP,
     ARROW_DOWN,
     MERGE,
-    EDIT
+    EDIT,
+    VISIBILITY_OFF
 }
 
 private fun vectorFor(token: AppIconToken, rounded: Boolean): ImageVector = when (token) {
@@ -427,6 +428,7 @@ private fun vectorFor(token: AppIconToken, rounded: Boolean): ImageVector = when
     AppIconToken.ARROW_DOWN -> if (rounded) Icons.Rounded.ArrowDownward else Icons.Outlined.ArrowDownward
     AppIconToken.MERGE -> if (rounded) Icons.AutoMirrored.Rounded.MergeType else Icons.AutoMirrored.Outlined.MergeType
     AppIconToken.EDIT -> if (rounded) Icons.Rounded.Edit else Icons.Outlined.Edit
+    AppIconToken.VISIBILITY_OFF -> if (rounded) Icons.Rounded.VisibilityOff else Icons.Outlined.VisibilityOff
 }
 
 internal fun AppIconToken.supportsActiveMotion(): Boolean = when (this) {

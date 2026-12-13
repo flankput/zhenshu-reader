@@ -4,6 +4,7 @@ import com.yueye.reader.online.*
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.core.graphics.scale
 import com.yueye.reader.core.Block
 import com.yueye.reader.core.BookParser
 import com.yueye.reader.core.BookSegmentMerger
@@ -630,7 +631,7 @@ class BookRepository private constructor() {
                 listOf(0, (srcH - h) / 2, srcW, h)
             }
             cropped = Bitmap.createBitmap(decoded, cropX, cropY, cropW, cropH)
-            scaled = Bitmap.createScaledBitmap(cropped, targetW, targetH, true)
+            scaled = cropped.scale(targetW, targetH)
             ByteArrayOutputStream().use { out ->
                 if (scaled.compress(Bitmap.CompressFormat.JPEG, 88, out)) out.toByteArray() else null
             }

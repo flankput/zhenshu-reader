@@ -304,7 +304,7 @@ flowchart LR
 
 ## 9. 真机端到端验收矩阵与最终交付物
 
-验收设备：`22041216C / xaga`（Android 14，ADB `8XLJ5HMBY9K7EY5T`），配合 `adb reverse tcp:8080 tcp:8080`。
+验收设备：`22041216C / xaga`（Android 14，ADB `<ADB_SERIAL>`），配合 `adb reverse tcp:8080 tcp:8080`。
 
 | 编号 | 验收场景（全部使用合成非敏感样本） | 核验要点 |
 |---|---|---|

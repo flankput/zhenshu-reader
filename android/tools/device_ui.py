@@ -2,20 +2,21 @@
 """Small adb/uiautomator helper for manual-on-device MVP acceptance.
 
 Examples:
-  python device_ui.py --serial 8XLJ5HMBY9K7EY5T dump
-  python device_ui.py --serial 8XLJ5HMBY9K7EY5T tap "text" "导入"
-  python device_ui.py --serial 8XLJ5HMBY9K7EY5T shot artifacts/device.png
+  python device_ui.py --serial <ADB_SERIAL> dump
+  python device_ui.py --serial <ADB_SERIAL> tap "text" "导入"
+  python device_ui.py --serial <ADB_SERIAL> shot artifacts/device.png
 """
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-ADB = r"D:\dev\android-sdk\platform-tools\adb.exe"
+ADB = os.environ.get("ADB_PATH", "adb")
 REMOTE_XML = "/sdcard/window_dump.xml"
 
 
