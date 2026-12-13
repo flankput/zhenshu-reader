@@ -1,0 +1,26 @@
+name: 功能建议（Feature Request）
+description: 提出能提升极简阅读体验的新想法或改进建议
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与痛点
+      placeholder: 请描述你在阅读或听书时遇到的不便，以及为什么需要这项改进。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      placeholder: 你希望枕书如何实现这项功能？（希望尽量保持极简、无干扰的设计风格）
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他补充
+      placeholder: 参考示例、截图或边界情况说明（可选）。
+    validations:
+      required: false
