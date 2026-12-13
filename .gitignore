@@ -46,3 +46,7 @@ artifacts/*.apk
 artifacts/*.exe
 artifacts/github-221/
 artifacts/verification/
+/zhenshu-gemini-bundle.zip
+/zhenshu-gemini-context.md
+samples/generated/long-novel*.txt
+samples/generated/no-heading-long.txt
