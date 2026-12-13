@@ -112,6 +112,7 @@ object PdfImporter {
                         checkCancelled(isCancelled)
                         val cleanedLines = cleanedLinesByPage[pageIdx]
                         val effectiveChars = PdfTextReflow.effectiveCharCount(cleanedLines)
+                        val hasStandaloneHeading = cleanedLines.any { PdfPages.isStandaloneChapter(it.text) }
                         val pageNumber = rawPage.pageNumber
 
                         val resolvedImages = mutableListOf<PdfEmbeddedImage>()
@@ -136,7 +137,7 @@ object PdfImporter {
                                 pageHeight = rawPage.pageHeight,
                                 contentHash = "layout-$pageNumber"
                             )
-                        } else if (effectiveChars >= PdfTextReflow.MIN_TEXT_PAGE_CHARS) {
+                        } else if (effectiveChars >= PdfTextReflow.MIN_TEXT_PAGE_CHARS || hasStandaloneHeading) {
                             pageLines = rawPage.lines
                             for (rawImg in rawPage.images) {
                                 checkCancelled(isCancelled)
@@ -182,6 +183,50 @@ object PdfImporter {
                                     pageWidth = rawPage.pageWidth,
                                     pageHeight = rawPage.pageHeight,
                                     contentHash = rawImg.contentHash
+                                )
+                            }
+                            if (hasStandaloneHeading &&
+                                effectiveChars < PdfTextReflow.MIN_TEXT_PAGE_CHARS &&
+                                resolvedImages.isEmpty()
+                            ) {
+                                val relative = "pdf-images/page-" + pageNumber.toString().padStart(6, '0') + ".jpg"
+                                ensureDir(imageDir)
+                                val directScan = PdfContentExtractor.findSingleFullPageScanImage(rawPage)
+                                var savedDirectly = false
+                                var pw = rawPage.pageWidth.toInt().coerceAtLeast(1)
+                                var ph = rawPage.pageHeight.toInt().coerceAtLeast(1)
+                                if (directScan != null) {
+                                    val bitmap = runCatching { directScan.pdImage.getImage() }.getOrNull()
+                                    if (bitmap != null) {
+                                        try {
+                                            pw = bitmap.width
+                                            ph = bitmap.height
+                                            totalImages += saveBitmap(bitmap, relative)
+                                            require(totalImages <= MAX_TOTAL_IMAGE_BYTES) { "PDF 图片结果超过 160 MiB 限制" }
+                                            savedDirectly = true
+                                        } finally {
+                                            bitmap.recycle()
+                                        }
+                                    }
+                                }
+                                if (!savedDirectly) {
+                                    val rendered = renderPageToFile(pageIdx, relative)
+                                    pw = rendered.first
+                                    ph = rendered.second
+                                }
+                                resolvedImages += PdfEmbeddedImage(
+                                    relativePath = relative,
+                                    alt = "PDF 第 $pageNumber 页（版面图）",
+                                    x = 0f,
+                                    yTop = 0f,
+                                    yBottom = rawPage.pageHeight,
+                                    displayWidth = rawPage.pageWidth,
+                                    displayHeight = rawPage.pageHeight,
+                                    pixelWidth = pw,
+                                    pixelHeight = ph,
+                                    pageWidth = rawPage.pageWidth,
+                                    pageHeight = rawPage.pageHeight,
+                                    contentHash = "scan-$pageNumber"
                                 )
                             }
                         } else {

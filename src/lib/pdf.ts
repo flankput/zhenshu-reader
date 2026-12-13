@@ -207,7 +207,6 @@ export async function extractPdfBook(
 
     const assets: PdfImageAsset[] = [];
     const pageInputs: PdfPageInput[] = [];
-    const rawScanCandidates: { pageIdx: number; pageNumber: number; pageWidth: number; pageHeight: number }[] = [];
 
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
       checkAbort();
@@ -269,13 +268,14 @@ export async function extractPdfBook(
       // Extract embedded images with atomic asset enqueue + Y-midpoint alignment
       const pageImages: PdfImagePlacement[] = [];
       let ctm = [1, 0, 0, 1, 0, 0];
-      const transforms: number[][] = [ctm];
+      const transforms: number[][] = [];
+      const savedImages = new Set<string>();
       for (let index = 0; index < operatorList.fnArray.length; index += 1) {
         const fn = operatorList.fnArray[index];
         if (fn === pdfjs.OPS.save) { transforms.push([...ctm]); continue; }
         if (fn === pdfjs.OPS.restore) { ctm = transforms.pop() ?? ctm; continue; }
         if (fn === pdfjs.OPS.transform) {
-          const m = operatorList.argsArray[index][0] as number[];
+          const m = operatorList.argsArray[index] as number[];
           ctm = [
             ctm[0] * m[0] + ctm[2] * m[1],
             ctm[1] * m[0] + ctm[3] * m[1],
@@ -315,17 +315,16 @@ export async function extractPdfBook(
           if (displayWidth < 24 || displayHeight < 24) continue;
 
           const key = `${pageNumber - 1}:${name}`;
-          let hasAsset = assets.some((asset) => asset.key === key);
-          if (!hasAsset) {
+          if (!savedImages.has(name)) {
             const canvas = pdfImageToCanvas(image, () => document.createElement('canvas'));
             const blob = await canvasToBlob(canvas, 'image/png');
             if (blob && blob.size > 0) {
               assets.push({ key, name, blob });
-              hasAsset = true;
+              savedImages.add(name);
             }
           }
           // Atomic enqueue: only add an image block when its asset Blob exists
-          if (hasAsset) {
+          if (savedImages.has(name)) {
             pageImages.push({
               name,
               width,
@@ -372,7 +371,7 @@ export async function extractPdfBook(
             });
           }
         } catch {
-          rawScanCandidates.push({ pageIdx: pageNumber - 1, pageNumber, pageWidth, pageHeight });
+          // Keep any text we can recover from a page that failed to render.
         }
       }
 
@@ -391,10 +390,14 @@ export async function extractPdfBook(
     checkAbort();
     // Filter edge noise before checking if any text-sparse pages remain
     const cleaned = stripEdgeNoise(pageInputs);
-    const normalizedPages = pageInputs.map((page, idx) => ({
-      ...page,
-      lines: effectiveCharCount(cleaned[idx]) >= MIN_TEXT_PAGE_CHARS ? page.lines : [],
-    }));
+    const normalizedPages = pageInputs.map((page, idx) => {
+      const keepText = effectiveCharCount(cleaned[idx]) >= MIN_TEXT_PAGE_CHARS ||
+        cleaned[idx].some((line) => isPdfChapterHeading(line.text));
+      return {
+        ...page,
+        lines: keepText || page.images.length === 0 ? page.lines : [],
+      };
+    });
     const reflowed = reflowPdfPages(normalizedPages);
     const markdownParts: string[] = [];
     for (const block of reflowed) {
@@ -408,7 +411,7 @@ export async function extractPdfBook(
       }
     }
     const content = markdownParts.join('\n').trim();
-    if (!content && rawScanCandidates.length >= 0) {
+    if (!content) {
       throw new Error('未能从 PDF 中提取到可阅读内容');
     }
 

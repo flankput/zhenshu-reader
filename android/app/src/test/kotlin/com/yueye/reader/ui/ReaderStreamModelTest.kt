@@ -144,4 +144,106 @@ class ReaderStreamModelTest {
         assertEquals(TapZone.NEXT, resolveTapZone(350f, 400f))
         assertEquals(TapZone.CENTER, resolveTapZone(0f, 0f))
     }
+
+    @Test fun `paginateChapterSlices splits ultra-long paragraph at Chinese sentence boundaries`() {
+        val sentence = "夜色渐深，江面上的风轻轻吹过，灯火在远岸闪烁。" // 24 chars
+        val longText = sentence.repeat(220) // 5280 chars single paragraph
+        val blocks = listOf(
+            Block(0, 0, 0, longText.length.toLong(), BlockKind.PARAGRAPH)
+        )
+        val pages = paginateChapterSlices(
+            blocks = blocks,
+            fontSizeSp = 18,
+            lineSpacing = 1.8f,
+            viewportHeightDp = 700f,
+            viewportWidthDp = 380f,
+            paragraphSpacingDp = 12,
+            horizontalMarginDp = 22,
+            skipLeadingHeading = false,
+            readBlockText = { longText }
+        )
+        assertTrue("expected multiple slices for 5280-char paragraph, got ${pages.size}", pages.size >= 10)
+        // Reassembling all slices must reconstruct the exact original paragraph with zero char loss
+        val rebuilt = pages.flatten().joinToString("") { slice ->
+            longText.substring(slice.charStart, if (slice.charEnd < 0) longText.length else slice.charEnd)
+        }
+        assertEquals(longText, rebuilt)
+        // Non-final slices should end on Chinese sentence-ending punctuation
+        val nonFinalSlices = pages.flatten().dropLast(1)
+        assertTrue(nonFinalSlices.all { slice ->
+            val endChar = longText[slice.charEnd - 1]
+            endChar in "。！？!?…"
+        })
+    }
+
+    @Test fun `paginateChapterSlices handles 240-paragraph long chapter with consistent page index mapping`() {
+        val texts = mutableMapOf<Int, String>()
+        val blocks = mutableListOf<Block>()
+        var offset = 0L
+        // Leading heading + 240 mixed paragraphs including one ultra-long paragraph and two images
+        blocks += Block(0, 0, offset, offset + 16L, BlockKind.HEADING)
+        texts[0] = "第一章 长卷测试"
+        offset += 17L
+        for (i in 1..240) {
+            val idx = blocks.size
+            when (i) {
+                60, 180 -> {
+                    blocks += Block(idx, 0, offset, offset + 12L, BlockKind.IMAGE, "images/fig-$i.png", "图 $i")
+                    texts[idx] = ""
+                    offset += 13L
+                }
+                120 -> {
+                    val ultra = "群山在暮色中缓缓沉入云海，古道上的马蹄声渐行渐远。".repeat(80)
+                    blocks += Block(idx, 0, offset, offset + ultra.length.toLong(), BlockKind.PARAGRAPH)
+                    texts[idx] = ultra
+                    offset += ultra.length + 1L
+                }
+                else -> {
+                    val para = "第 $i 段正文内容，窗外细雨绵绵，灯下翻书沙沙作响，字里行间皆是岁月的回响。"
+                    blocks += Block(idx, 0, offset, offset + para.length.toLong(), BlockKind.PARAGRAPH)
+                    texts[idx] = para
+                    offset += para.length + 1L
+                }
+            }
+        }
+
+        val pages = paginateChapterSlices(
+            blocks = blocks,
+            fontSizeSp = 18,
+            lineSpacing = 1.8f,
+            viewportHeightDp = 720f,
+            viewportWidthDp = 390f,
+            paragraphSpacingDp = 12,
+            horizontalMarginDp = 22,
+            skipLeadingHeading = true,
+            readBlockText = { block -> texts[block.index].orEmpty() }
+        )
+
+        assertTrue("expected dozens of pages for 240 paragraphs, got ${pages.size}", pages.size >= 25)
+        // Every non-heading block must appear at least once, and pageIndexForBlockSlices must locate it accurately
+        val seenBlocks = pages.flatten().map { it.localBlockIndex }.toSet()
+        for (localIdx in 1..240) {
+            assertTrue("missing block $localIdx in paginated slices", localIdx in seenBlocks)
+            val pageIdx = pageIndexForBlockSlices(pages, localIdx)
+            assertTrue(pageIdx in pages.indices)
+            assertTrue(
+                "page $pageIdx should contain block $localIdx",
+                pages[pageIdx].any { it.localBlockIndex == localIdx }
+            )
+        }
+        // Images must stay isolated on single-slice pages
+        for (imgLocal in listOf(60, 180)) {
+            val imgPage = pageIndexForBlockSlices(pages, imgLocal)
+            assertEquals(1, pages[imgPage].size)
+            assertEquals(imgLocal, pages[imgPage][0].localBlockIndex)
+        }
+        // firstBlockOfPageSlices must be monotonically non-decreasing across all pages
+        var prevFirst = -1
+        for (p in pages.indices) {
+            val first = firstBlockOfPageSlices(pages, p)
+            assertNotNull(first)
+            assertTrue("page $p firstBlock=$first regressed below $prevFirst", first!! >= prevFirst)
+            prevFirst = first
+        }
+    }
 }

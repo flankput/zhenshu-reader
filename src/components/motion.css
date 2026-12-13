@@ -1,0 +1,312 @@
+/* ==========================================================================
+   枕书（Zhenshu）1.2.0 语义 SVG 图标微动效 & 交互物理引擎
+   ========================================================================== */
+
+:root {
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* SVG 语义图标通用变换原点 */
+.app-icon {
+  overflow: visible;
+  flex: none;
+}
+
+.app-icon g,
+.app-icon path,
+.app-icon rect,
+.app-icon circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.34s var(--ease-spring), opacity 0.25s ease;
+}
+
+/* 1. library 书架：左侧书脊轻抬，右侧倾斜书脊逆时针弹倾 -10deg */
+.anim-trigger:hover .ic-library-tilt,
+.anim-trigger.active .ic-library-tilt,
+.is-playing .ic-library-tilt {
+  transform: rotate(-10deg) translateY(-1px);
+}
+
+.anim-trigger:hover .ic-library-book1,
+.is-playing .ic-library-book1 {
+  transform: translateY(-1.5px);
+}
+
+/* 2. import 导入：向下箭头下落入托盘回弹 */
+@keyframes dropArrow {
+  0% { transform: translateY(-2.5px); opacity: 0.7; }
+  55% { transform: translateY(2.2px); opacity: 1; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+.anim-trigger:hover .ic-import-arrow,
+.anim-trigger.active .ic-import-arrow,
+.is-playing .ic-import-arrow {
+  animation: dropArrow 0.55s var(--ease-spring);
+}
+
+/* 3. settings 设置：上下两条滑轨圆点反向拨动 ±4px */
+.anim-trigger:hover .ic-settings-knob1,
+.anim-trigger.active .ic-settings-knob1,
+.is-playing .ic-settings-knob1 {
+  transform: translateX(4px);
+}
+
+.anim-trigger:hover .ic-settings-knob2,
+.anim-trigger.active .ic-settings-knob2,
+.is-playing .ic-settings-knob2 {
+  transform: translateX(-4px);
+}
+
+/* 4. search 搜索：放大镜轻探微转 -12deg 并轻幅缩放 */
+@keyframes searchNudge {
+  0% { transform: rotate(0deg) scale(1); }
+  45% { transform: rotate(-12deg) scale(1.08); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+.anim-trigger:hover .ic-search-group,
+.anim-trigger.active .ic-search-group,
+.is-playing .ic-search-group {
+  animation: searchNudge 0.48s var(--ease-spring);
+}
+
+/* 5. sort 排序：三条横线左对齐错落伸缩重排 */
+.anim-trigger:hover .ic-sort-1,
+.is-playing .ic-sort-1 {
+  transform: scaleX(0.72);
+  transform-origin: left center;
+}
+
+.anim-trigger:hover .ic-sort-2,
+.is-playing .ic-sort-2 {
+  transform: scaleX(1.22);
+  transform-origin: left center;
+}
+
+.anim-trigger:hover .ic-sort-3,
+.is-playing .ic-sort-3 {
+  transform: scaleX(1.45);
+  transform-origin: left center;
+}
+
+/* 6. gridView 画廊视图：四枚方块向四角轻盈舒展 ±1.2px */
+.anim-trigger:hover .ic-grid-tl,
+.is-playing .ic-grid-tl {
+  transform: translate(-1.2px, -1.2px);
+}
+
+.anim-trigger:hover .ic-grid-tr,
+.is-playing .ic-grid-tr {
+  transform: translate(1.2px, -1.2px);
+}
+
+.anim-trigger:hover .ic-grid-bl,
+.is-playing .ic-grid-bl {
+  transform: translate(-1.2px, 1.2px);
+}
+
+.anim-trigger:hover .ic-grid-br,
+.is-playing .ic-grid-br {
+  transform: translate(1.2px, 1.2px);
+}
+
+/* 7 & 10. listView / toc 清单与目录：三条线按 0ms/45ms/90ms 交错右滑 */
+.anim-trigger:hover .ic-toc-l1,
+.is-playing .ic-toc-l1 {
+  transform: translateX(1.8px);
+  transition-delay: 0ms;
+}
+
+.anim-trigger:hover .ic-toc-l2,
+.is-playing .ic-toc-l2 {
+  transform: translateX(2.5px);
+  transition-delay: 45ms;
+}
+
+.anim-trigger:hover .ic-toc-l3,
+.is-playing .ic-toc-l3 {
+  transform: translateX(1.8px);
+  transition-delay: 90ms;
+}
+
+/* 8. sun 日间：光芒旋转 45deg 并微扩 */
+.anim-trigger:hover .ic-sun-rays,
+.is-playing .ic-sun-rays {
+  transform: rotate(45deg) scale(1.08);
+}
+
+/* 9. moon 夜间：弯月柔倾 -18deg 并微浮 */
+.anim-trigger:hover .ic-moon-body,
+.is-playing .ic-moon-body {
+  transform: rotate(-18deg) scale(1.06);
+}
+
+/* 11. typography 排版：主字母 A 弹性微跃缩放 */
+@keyframes popBounce {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.16) translateY(-1px); }
+  100% { transform: scale(1); }
+}
+
+.anim-trigger:hover .ic-typo-a,
+.is-playing .ic-typo-a {
+  animation: popBounce 0.45s var(--ease-spring);
+}
+
+/* 12. palette 调色板：轻摆 -14deg */
+.anim-trigger:hover .ic-palette-body,
+.is-playing .ic-palette-body {
+  transform: rotate(-14deg) scale(1.05);
+}
+
+/* 13. book 翻开书本：左右书页以书脊为轴轻扬 ±6deg */
+.anim-trigger:hover .ic-book-left,
+.is-playing .ic-book-left {
+  transform: rotate(-6deg);
+  transform-origin: right center;
+}
+
+.anim-trigger:hover .ic-book-right,
+.is-playing .ic-book-right {
+  transform: rotate(6deg);
+  transform-origin: left center;
+}
+
+/* 14. close 关闭：叉号干脆旋转 90deg */
+.anim-trigger:hover .ic-close-x,
+.is-playing .ic-close-x {
+  transform: rotate(90deg);
+}
+
+/* 15. check 完成：路径描边勾勒 */
+@keyframes checkDraw {
+  0% { stroke-dashoffset: 24; }
+  100% { stroke-dashoffset: 0; }
+}
+
+.ic-check-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+}
+
+.anim-trigger:hover .ic-check-path,
+.is-playing .ic-check-path {
+  animation: checkDraw 0.45s var(--ease-out-expo);
+}
+
+/* 16. more 更多：三枚圆点按 0ms/70ms/140ms 波浪起伏 */
+@keyframes dotWave {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
+}
+
+.anim-trigger:hover .ic-dot-1,
+.is-playing .ic-dot-1 {
+  animation: dotWave 0.42s ease 0ms;
+}
+
+.anim-trigger:hover .ic-dot-2,
+.is-playing .ic-dot-2 {
+  animation: dotWave 0.42s ease 70ms;
+}
+
+.anim-trigger:hover .ic-dot-3,
+.is-playing .ic-dot-3 {
+  animation: dotWave 0.42s ease 140ms;
+}
+
+/* 方向箭头微移 */
+.anim-trigger:hover .ic-arrow-left,
+.is-playing .ic-arrow-left {
+  transform: translateX(-2.5px);
+}
+
+.anim-trigger:hover .ic-arrow-right,
+.is-playing .ic-arrow-right {
+  transform: translateX(2.5px);
+}
+
+/* 视图入场、浮层与抽屉弹簧过渡 */
+@keyframes viewEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes popIn {
+  from { opacity: 0; transform: scale(0.92) translateY(-6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes popUp {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes sheetSpringUp {
+  from { opacity: 0; transform: translateY(36px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 搜索框与折叠区平滑展开（grid-template-rows: 0fr -> 1fr） */
+.search-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.32s var(--ease-out-expo), opacity 0.24s ease, margin-bottom 0.32s var(--ease-out-expo);
+  margin-bottom: 0;
+}
+
+.search-wrap.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-bottom: 20px;
+}
+
+.search-inner {
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s linear 0.32s;
+}
+
+.search-wrap.open .search-inner {
+  visibility: visible;
+  transition: visibility 0s;
+}
+
+.collapse-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.34s var(--ease-out-expo), opacity 0.24s ease;
+}
+
+.collapse-body.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.collapse-inner {
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s linear 0.34s;
+}
+
+.collapse-body.open .collapse-inner {
+  visibility: visible;
+  transition: visibility 0s;
+}
+
+/* 无障碍降级硬约束 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

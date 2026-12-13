@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allow direct LAN (192.168.x.x / 10.x.x.x), Tailscale (100.x.y.z), and adb-reverse (127.0.0.1) HTTP connections to user's own computer -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

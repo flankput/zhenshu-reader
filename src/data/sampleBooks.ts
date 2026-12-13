@@ -8,7 +8,7 @@ const harborIllustration = svg('旧港来信', '第二章 · 合成插图', '#d7
 
 const longNight = `# 长夜行舟
 
-> 阅页原型合成样例。以下人物、地点与事件均为虚构，不是用户数据。
+> 枕书原型合成样例。以下人物、地点与事件均为虚构，不是用户数据。
 
 ## 第一章 雾里的灯
 
@@ -40,7 +40,7 @@ const longNight = `# 长夜行舟
 
 const mountains = `# 山河入梦
 
-> 阅页原型合成样例。人物与故事均为虚构。
+> 枕书原型合成样例。人物与故事均为虚构。
 
 ## 第一卷 山下有信
 
@@ -70,7 +70,7 @@ const mountains = `# 山河入梦
 
 const letters = `# 北境来信
 
-> 阅页原型合成样例，所有信件与人物均为虚构。
+> 枕书原型合成样例，所有信件与人物均为虚构。
 
 ## 第一章 雪线以北
 
@@ -98,7 +98,7 @@ const letters = `# 北境来信
 
 const repair = `# 雨天修理铺
 
-> 阅页原型合成样例短篇集，人物与故事均为虚构。
+> 枕书原型合成样例短篇集，人物与故事均为虚构。
 
 ## 第一章 停摆的钟
 
@@ -126,7 +126,7 @@ const repair = `# 雨天修理铺
 
 const platform = `# 月台以南
 
-> 阅页原型合成样例，人物与故事均为虚构。
+> 枕书原型合成样例，人物与故事均为虚构。
 
 ## 第一章 慢车
 
@@ -157,14 +157,12 @@ const platform = `# 月台以南
 他忽然知道下一站该在哪里了。`;
 
 export const sampleBooks: Book[] = [
-  { id: 'sample-long-night', title: '长夜行舟', author: '阅页合成样例', content: longNight, format: 'md', description: '雾里的灯，忽然亮了一瞬。', cover: nightCover, source: 'sample', isSample: true, addedAt: 4, progress: 37, currentChapter: 1, chapterCount: 2, status: 'saved' },
-  { id: 'sample-mountains', title: '山河入梦', author: '阅页合成样例', content: mountains, format: 'md', description: '山中无历日，风铃响处有人等信。', cover: svg('山河入梦', 'SYNTHETIC SAMPLE', '#d8e5dd', '#9db9a9'), source: 'sample', isSample: true, addedAt: 3, progress: 62, currentChapter: 1, chapterCount: 3, status: 'saved' },
-  { id: 'sample-letters', title: '北境来信', author: '阅页合成样例', content: letters, format: 'md', description: '雪线以北，有一箱迟到多年的信。', cover: svg('北境来信', 'SYNTHETIC SAMPLE', '#cedfe4', '#7d99a3'), source: 'sample', isSample: true, addedAt: 2, progress: 100, currentChapter: 3, chapterCount: 3, status: 'saved' },
-  { id: 'sample-repair', title: '雨天修理铺', author: '阅页合成样例', content: repair, format: 'md', description: '雨天里，总有些小东西重新走动。', cover: svg('雨天修理铺', 'SYNTHETIC SAMPLE', '#ebd3c2', '#b7886f'), source: 'sample', isSample: true, addedAt: 1, progress: 0, currentChapter: 1, chapterCount: 3, status: 'saved' },
-  { id: 'sample-platform', title: '月台以南', author: '阅页合成样例', content: platform, format: 'md', description: '一张没有城市的地图，带他去下一站。', cover: svg('月台以南', 'SYNTHETIC SAMPLE', '#e8dca8', '#b3a56b'), source: 'sample', isSample: true, addedAt: 0, progress: 18, currentChapter: 1, chapterCount: 3, status: 'saved' },
+  { id: 'sample-long-night', title: '长夜行舟', author: '枕书合成样例', content: longNight, format: 'md', description: '雾里的灯，忽然亮了一瞬。', cover: nightCover, source: 'sample', isSample: true, addedAt: 4, progress: 37, currentChapter: 1, chapterCount: 2, status: 'saved' },
+  { id: 'sample-mountains', title: '山河入梦', author: '枕书合成样例', content: mountains, format: 'md', description: '山中无历日，风铃响处有人等信。', cover: svg('山河入梦', 'SYNTHETIC SAMPLE', '#d8e5dd', '#9db9a9'), source: 'sample', isSample: true, addedAt: 3, progress: 62, currentChapter: 1, chapterCount: 3, status: 'saved' },
+  { id: 'sample-letters', title: '北境来信', author: '枕书合成样例', content: letters, format: 'md', description: '雪线以北，有一箱迟到多年的信。', cover: svg('北境来信', 'SYNTHETIC SAMPLE', '#cedfe4', '#7d99a3'), source: 'sample', isSample: true, addedAt: 2, progress: 100, currentChapter: 3, chapterCount: 3, status: 'saved' },
+  { id: 'sample-repair', title: '雨天修理铺', author: '枕书合成样例', content: repair, format: 'md', description: '雨天里，总有些小东西重新走动。', cover: svg('雨天修理铺', 'SYNTHETIC SAMPLE', '#ebd3c2', '#b7886f'), source: 'sample', isSample: true, addedAt: 1, progress: 0, currentChapter: 1, chapterCount: 3, status: 'saved' },
+  { id: 'sample-platform', title: '月台以南', author: '枕书合成样例', content: platform, format: 'md', description: '一张没有城市的地图，带他去下一站。', cover: svg('月台以南', 'SYNTHETIC SAMPLE', '#e8dca8', '#b3a56b'), source: 'sample', isSample: true, addedAt: 0, progress: 18, currentChapter: 1, chapterCount: 3, status: 'saved' },
 ];
-
-export const SAMPLE_BOOKS = sampleBooks;
 
 export const sampleImageSources: Record<string, string> = {
   'images/fog-lamp.svg': fogIllustration,

@@ -1,3 +1,5 @@
+import { extractChapterKey, hasTocStatsOrPageSuffix, isTocHeaderLine } from './chapters';
+
 export type PdfTextLine = {
   text: string;
   x: number;
@@ -41,11 +43,11 @@ const CN_PAGE_NUM_RE = /^第\s*\d+\s*页(?:\s*\/\s*共\s*\d+\s*页)?$/;
 const RATIO_PAGE_NUM_RE = /^\d{1,4}\s*\/\s*\d{1,4}$/;
 const LIST_OR_DIALOGUE_RE = /^(?:[「“]|——|\d+[.、)）]|[•·●▪]\s*)/;
 
-const CHINESE_CHAPTER_RE = /^(第\s*[0-9零〇一二三四五六七八九十百千万两]+\s*[章回卷篇节])(?:\s+([^\r\n]{0,34}))?$/;
-const SPECIAL_CHAPTER_RE = /^(序章|序言|楔子|引子|尾声|后记|番外)(?:\s+([^\r\n]{0,34}))?$/;
+const CHINESE_CHAPTER_RE = /^(第\s*[0-9零〇一二三四五六七八九十百千万两]+\s*[章回卷篇节])(?:(?:\s*[·•・:：\-—、.]\s*|\s+)([^\r\n]{0,34}))?$/;
+const SPECIAL_CHAPTER_RE = /^(序章|序言|楔子|引子|尾声|后记|番外)(?:(?:\s*[·•・:：\-—、.]\s*|\s+)([^\r\n]{0,34}))?$/;
 const ENGLISH_CHAPTER_RE = /^(Chapter\s+[0-9IVXLCDM]+)(?:(?:\s*[:：.\-—]\s*|\s+)([^\r\n]{0,34}))?$/i;
 const BODY_MARKER_RE = /^(?:正文|插图|图片|开始|结束|之前|之后|续|续表|待续|本章正文|本章开始|本章结束).*$/;
-const FORBIDDEN_SUBTITLE_PUNCT = /[，,。.；;：:！!？?…]/;
+const FORBIDDEN_SUBTITLE_PUNCT = /[，,。.；;！!？?…]/;
 
 const SENTENCE_END_CHARS = '。！？!?…"”’》）】」';
 const STRONG_SENTENCE_END_CHARS = '。！？!?…」”';
@@ -228,11 +230,79 @@ function shouldBreakParagraph(prev: PdfTextLine, curr: PdfTextLine, metrics: Bod
   return false;
 }
 
+type TrackedBlock = {
+  block: ReflowedPdfBlock;
+  pageNumber: number;
+};
+
+function attachLeadingAndPreHeadingImages(
+  tracked: TrackedBlock[],
+  pureImagePages: Set<number>,
+): ReflowedPdfBlock[] {
+  if (!tracked.length) return [];
+
+  type Sec = { heading: TrackedBlock | null; items: TrackedBlock[] };
+  const sections: Sec[] = [];
+  const leading: TrackedBlock[] = [];
+  let current: Sec | null = null;
+
+  for (const item of tracked) {
+    if (item.block.kind === 'heading') {
+      current = { heading: item, items: [] };
+      sections.push(current);
+    } else if (current) {
+      current.items.push(item);
+    } else {
+      leading.push(item);
+    }
+  }
+
+  if (leading.length > 0) {
+    const hasLeadingPara = leading.some((it) => it.block.kind === 'paragraph' && it.block.text.trim().length > 0);
+    if (!hasLeadingPara && sections.length > 0) {
+      sections[0].items.unshift(...leading);
+    } else {
+      sections.unshift({ heading: null, items: leading });
+    }
+  }
+
+  for (let i = 0; i < sections.length - 1; i += 1) {
+    const cur = sections[i];
+    const next = sections[i + 1];
+    if (!next.heading) continue;
+    const nextPage = next.heading.pageNumber;
+    const absorbed: TrackedBlock[] = [];
+    while (cur.items.length > 0) {
+      const last = cur.items[cur.items.length - 1];
+      if (last.block.kind !== 'image') break;
+      const samePageAboveHeading = nextPage > 0 && last.pageNumber === nextPage;
+      const fromPureImagePage = last.pageNumber > 0 && pureImagePages.has(last.pageNumber);
+      if (samePageAboveHeading || fromPureImagePage) {
+        cur.items.pop();
+        absorbed.unshift(last);
+      } else {
+        break;
+      }
+    }
+    if (absorbed.length > 0) {
+      next.items.unshift(...absorbed);
+    }
+  }
+
+  const out: ReflowedPdfBlock[] = [];
+  for (const sec of sections) {
+    if (sec.heading) out.push(sec.heading.block);
+    for (const it of sec.items) out.push(it.block);
+  }
+  return out;
+}
+
 export function reflowPdfPages(pages: PdfPageInput[]): ReflowedPdfBlock[] {
   if (!pages.length) return [];
   const cleanedByPage = stripEdgeNoise(pages);
   const docMetrics = computeBodyMetrics(cleanedByPage.flat());
-  const result: ReflowedPdfBlock[] = [];
+  const trackedResult: TrackedBlock[] = [];
+  const pureImagePages = new Set<number>();
 
   let prevTail: { lastLine: PdfTextLine; metrics: BodyMetrics; blockText: string } | null = null;
 
@@ -262,7 +332,7 @@ export function reflowPdfPages(pages: PdfPageInput[]): ReflowedPdfBlock[] {
       continue;
     }
 
-    const pageBlocks: ReflowedPdfBlock[] = [];
+    const pageBlocks: TrackedBlock[] = [];
     const pageMeta: {
       first: { firstLine: PdfTextLine; metrics: BodyMetrics } | null;
       last: { lastLine: PdfTextLine; metrics: BodyMetrics; blockText: string } | null;
@@ -280,7 +350,7 @@ export function reflowPdfPages(pages: PdfPageInput[]): ReflowedPdfBlock[] {
         if (!pageBlocks.length && !seenImage && currentFirst) {
           pageMeta.first = { firstLine: currentFirst, metrics: pageMetrics };
         }
-        pageBlocks.push({ kind: 'paragraph', text: trimmed });
+        pageBlocks.push({ block: { kind: 'paragraph', text: trimmed }, pageNumber: page.pageNumber });
         pageMeta.last = currentLast ? { lastLine: currentLast, metrics: pageMetrics, blockText: trimmed } : null;
       }
       currentText = '';
@@ -294,12 +364,15 @@ export function reflowPdfPages(pages: PdfPageInput[]): ReflowedPdfBlock[] {
         flush();
         seenImage = true;
         pageBlocks.push({
-          kind: 'image',
-          name: el.image.name,
-          width: el.image.width,
-          height: el.image.height,
-          pageIndex: page.pageNumber - 1,
-          ...(el.image.alt ? { alt: el.image.alt } : {}),
+          block: {
+            kind: 'image',
+            name: el.image.name,
+            width: el.image.width,
+            height: el.image.height,
+            pageIndex: page.pageNumber - 1,
+            ...(el.image.alt ? { alt: el.image.alt } : {}),
+          },
+          pageNumber: page.pageNumber,
         });
         pageMeta.last = null;
       } else {
@@ -308,7 +381,7 @@ export function reflowPdfPages(pages: PdfPageInput[]): ReflowedPdfBlock[] {
         if (!trimmed) continue;
         if (isPdfChapterHeading(trimmed)) {
           flush();
-          pageBlocks.push({ kind: 'heading', text: trimmed });
+          pageBlocks.push({ block: { kind: 'heading', text: trimmed }, pageNumber: page.pageNumber });
           pageMeta.last = null;
           continue;
         }
@@ -332,8 +405,12 @@ export function reflowPdfPages(pages: PdfPageInput[]): ReflowedPdfBlock[] {
     }
     flush();
 
-    const lastResult = result[result.length - 1];
-    const firstPageBlock = pageBlocks[0];
+    if (pageBlocks.length > 0 && lines.every((l) => !l.text.trim()) && pageBlocks.every((b) => b.block.kind === 'image')) {
+      pureImagePages.add(page.pageNumber);
+    }
+
+    const lastResult = trackedResult[trackedResult.length - 1]?.block;
+    const firstPageBlock = pageBlocks[0]?.block;
     let continued = false;
     if (prevTail && pageMeta.first && lastResult?.kind === 'paragraph' && firstPageBlock?.kind === 'paragraph') {
       const tailText = prevTail.lastLine.text.trimEnd();
@@ -342,7 +419,10 @@ export function reflowPdfPages(pages: PdfPageInput[]): ReflowedPdfBlock[] {
       const headIndented = pageMeta.first.firstLine.x - pageMeta.first.metrics.bodyLeft >= Math.max(6, pageMeta.first.metrics.medianFontSize) * 1.2;
       if (tailText && !STRONG_SENTENCE_END_CHARS.includes(tailText[tailText.length - 1]) && !shortTitle && !headIndented) {
         const merged = joinReflowLines(lastResult.text, firstPageBlock.text);
-        result[result.length - 1] = { kind: 'paragraph', text: merged };
+        trackedResult[trackedResult.length - 1] = {
+          block: { kind: 'paragraph', text: merged },
+          pageNumber: trackedResult[trackedResult.length - 1].pageNumber,
+        };
         pageBlocks.shift();
         if (!pageBlocks.length && pageMeta.last) {
           pageMeta.last = { ...pageMeta.last, blockText: merged };
@@ -350,9 +430,107 @@ export function reflowPdfPages(pages: PdfPageInput[]): ReflowedPdfBlock[] {
         continued = true;
       }
     }
-    result.push(...pageBlocks);
-    prevTail = result[result.length - 1]?.kind === 'paragraph' ? (pageMeta.last ?? (continued ? prevTail : null)) : null;
+    trackedResult.push(...pageBlocks);
+    prevTail = trackedResult[trackedResult.length - 1]?.block.kind === 'paragraph'
+      ? (pageMeta.last ?? (continued ? prevTail : null))
+      : null;
   }
 
-  return result;
+  return sanitizeReflowBlocks(attachLeadingAndPreHeadingImages(trackedResult, pureImagePages));
+}
+
+/** Strip leading TOC headings/entries and empty chapters from reflowed PDF blocks. */
+export function sanitizeReflowBlocks(blocks: ReflowedPdfBlock[]): ReflowedPdfBlock[] {
+  if (!blocks.length) return blocks;
+  type Section = { heading: string | null; items: ReflowedPdfBlock[] };
+  const sections: Section[] = [];
+  let current: Section = { heading: null, items: [] };
+  for (const b of blocks) {
+    if (b.kind === 'heading') {
+      if (current.heading !== null || current.items.length > 0) sections.push(current);
+      current = { heading: b.text, items: [] };
+    } else {
+      current.items.push(b);
+    }
+  }
+  if (current.heading !== null || current.items.length > 0) sections.push(current);
+
+  const hasBody = (sec: Section) =>
+    sec.items.some((it) => it.kind === 'image' || (it.kind === 'paragraph' && it.text.trim().length > 0 && it.text.trim() !== (sec.heading ?? '').trim()));
+
+  // Strip inline TOC from leading unheaded section if present
+  if (sections.length > 0 && sections[0].heading === null) {
+    const cleanedItems: ReflowedPdfBlock[] = [];
+    for (const it of sections[0].items) {
+      if (it.kind !== 'paragraph') {
+        cleanedItems.push(it);
+        continue;
+      }
+      const lines = it.text.split('\n');
+      const kept: string[] = [];
+      let inToc = false;
+      for (const l of lines) {
+        const t = l.trim();
+        if (!inToc && isTocHeaderLine(t)) {
+          inToc = true;
+          continue;
+        }
+        if (inToc) {
+          if (!t || hasTocStatsOrPageSuffix(t) || isPdfChapterHeading(t)) continue;
+          inToc = false;
+        }
+        kept.push(l);
+      }
+      const joined = kept.join('\n').trim();
+      if (joined) cleanedItems.push({ kind: 'paragraph', text: joined });
+    }
+    sections[0].items = cleanedItems;
+  }
+
+  let leadingEmpty = 0;
+  while (leadingEmpty < sections.length && !hasBody(sections[leadingEmpty])) {
+    leadingEmpty += 1;
+  }
+
+  let dropLeading = 0;
+  if (leadingEmpty > 0) {
+    const firstIsToc = sections[0].heading !== null && isTocHeaderLine(sections[0].heading);
+    const laterTitles = new Set<string>();
+    const laterKeys = new Set<string>();
+    for (let i = leadingEmpty; i < sections.length; i += 1) {
+      if (hasBody(sections[i]) && sections[i].heading) {
+        const t = sections[i].heading!.trim();
+        laterTitles.add(t);
+        const k = extractChapterKey(t);
+        if (k) laterKeys.add(k);
+      }
+    }
+    if (firstIsToc && (leadingEmpty >= 2 || laterTitles.size > 0)) {
+      dropLeading = leadingEmpty;
+    } else if (leadingEmpty >= 3) {
+      const leading = sections.slice(0, leadingEmpty);
+      const suffixCount = leading.filter((s) => s.heading && hasTocStatsOrPageSuffix(s.heading)).length;
+      const repeatCount = leading.filter((s) => {
+        if (!s.heading) return false;
+        const t = s.heading.trim();
+        const k = extractChapterKey(t);
+        return laterTitles.has(t) || (k !== null && laterKeys.has(k));
+      }).length;
+      if (suffixCount >= 2 || repeatCount >= 2) {
+        dropLeading = leadingEmpty;
+      }
+    }
+  }
+
+  const afterToc = dropLeading > 0 && dropLeading < sections.length ? sections.slice(dropLeading) : sections;
+  const nonEmpty = afterToc.filter((s) => hasBody(s));
+  const finalSections = nonEmpty.length ? nonEmpty : sections.filter((s) => s.items.length > 0);
+  if (!finalSections.length) return blocks;
+
+  const out: ReflowedPdfBlock[] = [];
+  for (const sec of finalSections) {
+    if (sec.heading) out.push({ kind: 'heading', text: sec.heading });
+    out.push(...sec.items);
+  }
+  return out;
 }

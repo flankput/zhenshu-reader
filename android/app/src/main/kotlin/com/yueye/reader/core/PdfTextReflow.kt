@@ -44,9 +44,9 @@ data class PdfPageInput(
 )
 
 sealed class ReflowBlock {
-    data class Heading(val text: String) : ReflowBlock()
+    data class Heading(val text: String, val pageNumber: Int = 0) : ReflowBlock()
     data class Paragraph(val text: String) : ReflowBlock()
-    data class Image(val relativePath: String, val alt: String) : ReflowBlock()
+    data class Image(val relativePath: String, val alt: String, val pageNumber: Int = 0) : ReflowBlock()
 }
 
 /**
@@ -196,7 +196,7 @@ object PdfTextReflow {
                     is PageElement.Img -> {
                         flushParagraph()
                         hasSeenImageOnPage = true
-                        pageBlocks += ReflowBlock.Image(element.image.relativePath, element.image.alt)
+                        pageBlocks += ReflowBlock.Image(element.image.relativePath, element.image.alt, page.pageNumber)
                         pageLastParaMeta = null
                     }
                     is PageElement.Text -> {
@@ -205,7 +205,7 @@ object PdfTextReflow {
                         if (trimmed.isEmpty()) continue
                         if (PdfPages.isStandaloneChapter(trimmed)) {
                             flushParagraph()
-                            pageBlocks += ReflowBlock.Heading(trimmed)
+                            pageBlocks += ReflowBlock.Heading(trimmed, page.pageNumber)
                             pageLastParaMeta = null
                             continue
                         }
@@ -258,42 +258,123 @@ object PdfTextReflow {
 
     fun reflowDocument(pages: List<PdfPageInput>, fallbackTitle: String): List<BookParser.StructuredChapter> {
         val reflowBlocks = reflowPagesToBlocks(pages)
-        val chapters = mutableListOf<BookParser.StructuredChapter>()
-        var currentTitle = fallbackTitle.ifBlank { "未命名" }
-        var currentBlocks = mutableListOf<BookParser.StructuredBlock>()
-        var hasHeading = false
-
-        fun flushChapter() {
-            if (currentBlocks.isNotEmpty() || hasHeading) {
-                chapters += BookParser.StructuredChapter(currentTitle, currentBlocks.toList())
+        val pureImagePages = reflowBlocks
+            .filter { it !is ReflowBlock.Paragraph }
+            .let { _ ->
+                val pageKinds = HashMap<Int, Pair<Boolean, Boolean>>()
+                for (b in reflowBlocks) {
+                    when (b) {
+                        is ReflowBlock.Image -> if (b.pageNumber > 0) {
+                            val prev = pageKinds[b.pageNumber] ?: (false to false)
+                            pageKinds[b.pageNumber] = true to prev.second
+                        }
+                        is ReflowBlock.Heading -> if (b.pageNumber > 0) {
+                            val prev = pageKinds[b.pageNumber] ?: (false to false)
+                            pageKinds[b.pageNumber] = prev.first to true
+                        }
+                        is ReflowBlock.Paragraph -> Unit
+                    }
+                }
+                // Also exclude any page that has non-empty text lines after edge-noise stripping
+                val cleanedLines = stripEdgeNoise(pages)
+                val pagesWithText = pages.indices
+                    .filter { idx -> cleanedLines[idx].any { it.text.trim().isNotEmpty() } }
+                    .map { pages[it].pageNumber }
+                    .toSet()
+                pageKinds.filter { (pageNum, flags) -> flags.first && !flags.second && pageNum !in pagesWithText }.keys
             }
-            currentBlocks = mutableListOf()
-        }
+
+        data class RawSection(
+            val title: String,
+            val hasHeading: Boolean,
+            val headingPageNumber: Int,
+            val items: MutableList<ReflowBlock>
+        )
+
+        val sections = mutableListOf<RawSection>()
+        var currentSection: RawSection? = null
+        val leadingItems = mutableListOf<ReflowBlock>()
 
         for (item in reflowBlocks) {
             when (item) {
                 is ReflowBlock.Heading -> {
-                    if (currentBlocks.isNotEmpty() || hasHeading) {
-                        flushChapter()
+                    val sec = RawSection(
+                        title = item.text,
+                        hasHeading = true,
+                        headingPageNumber = item.pageNumber,
+                        items = mutableListOf()
+                    )
+                    sections += sec
+                    currentSection = sec
+                }
+                is ReflowBlock.Paragraph, is ReflowBlock.Image -> {
+                    val active = currentSection
+                    if (active != null) {
+                        active.items += item
+                    } else {
+                        leadingItems += item
                     }
-                    hasHeading = true
-                    currentTitle = item.text
-                }
-                is ReflowBlock.Paragraph -> {
-                    currentBlocks += BookParser.StructuredBlock.Paragraph(item.text)
-                }
-                is ReflowBlock.Image -> {
-                    currentBlocks += BookParser.StructuredBlock.Image(item.relativePath, item.alt)
                 }
             }
         }
-        if (currentBlocks.isNotEmpty() || hasHeading) {
-            flushChapter()
+
+        // Rule A: Leading image-only section before the first Heading attaches to the top of the first Heading chapter
+        val hasLeadingParagraph = leadingItems.any { it is ReflowBlock.Paragraph && it.text.isNotBlank() }
+        if (leadingItems.isNotEmpty()) {
+            if (!hasLeadingParagraph && sections.isNotEmpty()) {
+                sections[0].items.addAll(0, leadingItems)
+            } else {
+                sections.add(
+                    0,
+                    RawSection(
+                        title = fallbackTitle.ifBlank { "未命名" },
+                        hasHeading = false,
+                        headingPageNumber = 0,
+                        items = leadingItems
+                    )
+                )
+            }
         }
-        if (chapters.isEmpty()) {
-            chapters += BookParser.StructuredChapter(fallbackTitle.ifBlank { "未命名" }, emptyList())
+
+        // Rule B: Trailing images at the end of chapter i that belong to chapter (i+1)'s page or a pure-image page immediately before it
+        for (i in 0 until sections.size - 1) {
+            val cur = sections[i]
+            val next = sections[i + 1]
+            if (!next.hasHeading) continue
+            val absorbed = mutableListOf<ReflowBlock.Image>()
+            while (cur.items.isNotEmpty()) {
+                val last = cur.items.last() as? ReflowBlock.Image ?: break
+                val samePageAboveHeading = next.headingPageNumber > 0 && last.pageNumber == next.headingPageNumber
+                val fromPureImagePage = last.pageNumber > 0 && last.pageNumber in pureImagePages
+                if (samePageAboveHeading || fromPureImagePage) {
+                    cur.items.removeAt(cur.items.lastIndex)
+                    absorbed.add(0, last)
+                } else {
+                    break
+                }
+            }
+            if (absorbed.isNotEmpty()) {
+                next.items.addAll(0, absorbed)
+            }
         }
-        return chapters
+
+        val chapters = sections
+            .filter { it.items.isNotEmpty() || it.hasHeading }
+            .map { sec ->
+                val structuredBlocks = sec.items.mapNotNull { blk ->
+                    when (blk) {
+                        is ReflowBlock.Paragraph -> BookParser.StructuredBlock.Paragraph(blk.text)
+                        is ReflowBlock.Image -> BookParser.StructuredBlock.Image(blk.relativePath, blk.alt)
+                        is ReflowBlock.Heading -> null
+                    }
+                }
+                BookParser.StructuredChapter(sec.title, structuredBlocks)
+            }
+            .ifEmpty {
+                listOf(BookParser.StructuredChapter(fallbackTitle.ifBlank { "未命名" }, emptyList()))
+            }
+
+        return ChapterSanitizer.sanitizeStructured(chapters, fallbackTitle)
     }
 
     private data class BodyMetrics(

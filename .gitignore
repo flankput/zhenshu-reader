@@ -39,3 +39,10 @@ coverage/
 .playwright-mcp/
 /whitespace-check.txt
 android/.kotlin/
+/server/config.json
+/server/data/
+/server/yueye-server.exe
+artifacts/*.apk
+artifacts/*.exe
+artifacts/github-221/
+artifacts/verification/

@@ -2,18 +2,16 @@ package com.yueye.reader.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yueye.reader.data.BookRepository
@@ -51,27 +49,51 @@ fun DriveImportSection(repo: BookRepository, onChanged: () -> Unit, importing: B
         }
     }
 
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Column(Modifier.fillMaxWidth().padding(20.dp)) {
-            Text("Google Drive / 系统文件夹", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text("打开安卓系统文件选择器，选择 Drive 中的小说文件夹。只授权选中的文件夹，不需要 Google Cloud OAuth；导入后整本离线可读。", Modifier.padding(top = 8.dp), fontSize = 13.sp)
-            Text("文件夹根目录需恰有一个 TXT/Markdown 正文，图片保留 images/ 等相对路径。若选择器中没有 Drive，请先在手机上安装并登录 Google Drive。", Modifier.padding(top = 8.dp), fontSize = 12.sp)
+    val styleState = LocalAppearanceStyle.current
+    Surface(
+        shape = cardShape(styleState.buttonStyle),
+        color = styleState.palette.surface,
+        border = BorderStroke(1.dp, styleState.palette.line),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().clickable(enabled = !importing && !importingFolder) {
-                    status = null
-                    folderPicker.launch(null)
-                }.padding(vertical = 16.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 54.dp)
+                    .clickable(enabled = !importing && !importingFolder) {
+                        status = null
+                        folderPicker.launch(null)
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                androidx.compose.material3.Icon(Icons.Default.Folder, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                    Text("从 Drive/系统选择文件夹", fontWeight = FontWeight.SemiBold)
-                    Text("正文 + 相对路径图片 · 通过系统提供方授权", Modifier.padding(top = 4.dp), fontSize = 12.sp)
-                }
-                Icon(Icons.Default.ChevronRight, null)
+                AppIcon(AppIconToken.FOLDER, null, size = 22.dp, tint = styleState.palette.accent)
+                Text(
+                    "Google Drive / 系统文件夹",
+                    modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = styleState.palette.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                AppIcon(AppIconToken.CHEVRON_RIGHT, null, size = 18.dp, tint = styleState.palette.secondary)
             }
-            status?.let { Text(it, fontSize = 12.sp, color = if (it.startsWith("已导入")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) }
-            if (importingFolder) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+            if (status != null || importingFolder) {
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                    status?.let {
+                        Text(
+                            it,
+                            fontSize = 12.sp,
+                            color = if (it.startsWith("已导入")) styleState.palette.accent else styleState.palette.secondary
+                        )
+                    }
+                    if (importingFolder) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = if (status != null) 8.dp else 0.dp))
+                    }
+                }
+            }
         }
     }
 }

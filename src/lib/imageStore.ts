@@ -47,23 +47,28 @@ export async function resolvePdfImage(reference: string, signal?: AbortSignal): 
 }
 
 export async function deletePdfImages(bookId: string) {
-  const db = await openDatabase();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction(STORE, 'readwrite');
-      const request = transaction.objectStore(STORE).openCursor();
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor) return;
-        if (String(cursor.key).startsWith(`${bookId}:`)) cursor.delete();
-        cursor.continue();
-      };
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error('PDF 图片删除失败'));
-    });
-  } finally { db.close(); }
+  const prefixes = [`${bookId}:`, `${bookId}__seg_`];
+  if (typeof indexedDB !== 'undefined') {
+    const db = await openDatabase();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(STORE, 'readwrite');
+        const request = transaction.objectStore(STORE).openCursor();
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) return;
+          const k = String(cursor.key);
+          if (prefixes.some(p => k.startsWith(p))) cursor.delete();
+          cursor.continue();
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error ?? new Error('PDF 图片删除失败'));
+      });
+    } finally { db.close(); }
+  }
+  const encBook = encodeURIComponent(bookId);
   for (const [reference, url] of objectUrls) {
-    if (reference.startsWith(`pdf-image://${encodeURIComponent(bookId)}/`)) {
+    if (reference.startsWith(`pdf-image://${encBook}/`) || reference.startsWith(`pdf-image://${encBook}__seg_`)) {
       URL.revokeObjectURL(url); objectUrls.delete(reference);
     }
   }

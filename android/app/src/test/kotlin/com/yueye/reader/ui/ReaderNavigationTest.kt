@@ -255,4 +255,206 @@ class ReaderNavigationTest {
         assertTrue(canDecreaseLineSpacing(2.5f))
         assertFalse(canIncreaseLineSpacing(2.5f))
     }
+
+    @Test fun `weighted progress reflects chapter character span rather than equal chapter counts`() {
+        val chapters = listOf(
+            com.yueye.reader.core.Chapter(0, "序", 0L, 100L, 0, 1),
+            com.yueye.reader.core.Chapter(1, "长章", 100L, 1000L, 1, 3)
+        )
+        val ch1Blocks = listOf(
+            Block(1, 1, 100L, 550L, BlockKind.PARAGRAPH),
+            Block(2, 1, 550L, 1000L, BlockKind.PARAGRAPH)
+        )
+        // Entering chapter 1 (after 100/1000 chars) should be 10%, not 50%
+        assertEquals(0.10f, readerWeightedProgressPercent(chapters, 1, ch1Blocks, 0), 0.001f)
+        // Second block of chapter 1 starts at 550/1000 = 55%
+        assertEquals(0.55f, readerWeightedProgressPercent(chapters, 1, ch1Blocks, 1), 0.001f)
+    }
+
+    @Test fun `shouldHideReaderSystemBars state matrix prevents drawer animation timing flicker`() {
+        // 1. 纯沉浸阅读态：隐藏系统栏
+        assertTrue(
+            shouldHideReaderSystemBars(
+                immersiveMode = true,
+                showTools = false,
+                drawerCurrentOpen = false,
+                drawerTargetOpen = false,
+                pendingDrawerOpen = false,
+                showSettings = false,
+                showAppearanceSheet = false,
+                hasFullImage = false
+            )
+        )
+        // 2. 呼出工具栏态：显示系统栏
+        assertFalse(
+            shouldHideReaderSystemBars(
+                immersiveMode = true,
+                showTools = true,
+                drawerCurrentOpen = false,
+                drawerTargetOpen = false,
+                pendingDrawerOpen = false,
+                showSettings = false,
+                showAppearanceSheet = false,
+                hasFullImage = false
+            )
+        )
+        // 3. 点击目录瞬间（showTools 已置 false，但 pendingDrawerOpen=true）：保持显示系统栏，杜绝“先藏后显”
+        assertFalse(
+            shouldHideReaderSystemBars(
+                immersiveMode = true,
+                showTools = false,
+                drawerCurrentOpen = false,
+                drawerTargetOpen = false,
+                pendingDrawerOpen = true,
+                showSettings = false,
+                showAppearanceSheet = false,
+                hasFullImage = false
+            )
+        )
+        // 4. 抽屉滑入过程中（drawerCurrentOpen 仍为 false，但 drawerTargetOpen=true）：保持显示系统栏
+        assertFalse(
+            shouldHideReaderSystemBars(
+                immersiveMode = true,
+                showTools = false,
+                drawerCurrentOpen = false,
+                drawerTargetOpen = true,
+                pendingDrawerOpen = false,
+                showSettings = false,
+                showAppearanceSheet = false,
+                hasFullImage = false
+            )
+        )
+        // 5. 抽屉完全打开态：保持显示系统栏
+        assertFalse(
+            shouldHideReaderSystemBars(
+                immersiveMode = true,
+                showTools = false,
+                drawerCurrentOpen = true,
+                drawerTargetOpen = true,
+                pendingDrawerOpen = false,
+                showSettings = false,
+                showAppearanceSheet = false,
+                hasFullImage = false
+            )
+        )
+        // 6. 退出目录回归纯阅读态：隐藏系统栏
+        assertTrue(
+            shouldHideReaderSystemBars(
+                immersiveMode = true,
+                showTools = false,
+                drawerCurrentOpen = false,
+                drawerTargetOpen = false,
+                pendingDrawerOpen = false,
+                showSettings = false,
+                showAppearanceSheet = false,
+                hasFullImage = false
+            )
+        )
+        // 7. 设置面板 / 外观定制面板 / 大图灯箱任一打开时：保持显示系统栏
+        assertFalse(
+            shouldHideReaderSystemBars(
+                immersiveMode = true,
+                showTools = false,
+                drawerCurrentOpen = false,
+                drawerTargetOpen = false,
+                pendingDrawerOpen = false,
+                showSettings = true,
+                showAppearanceSheet = false,
+                hasFullImage = false
+            )
+        )
+        assertFalse(
+            shouldHideReaderSystemBars(
+                immersiveMode = true,
+                showTools = false,
+                drawerCurrentOpen = false,
+                drawerTargetOpen = false,
+                pendingDrawerOpen = false,
+                showSettings = false,
+                showAppearanceSheet = true,
+                hasFullImage = false
+            )
+        )
+        assertFalse(
+            shouldHideReaderSystemBars(
+                immersiveMode = true,
+                showTools = false,
+                drawerCurrentOpen = false,
+                drawerTargetOpen = false,
+                pendingDrawerOpen = false,
+                showSettings = false,
+                showAppearanceSheet = false,
+                hasFullImage = true
+            )
+        )
+        // 8. 关闭沉浸式模式：始终不隐藏系统栏
+        assertFalse(
+            shouldHideReaderSystemBars(
+                immersiveMode = false,
+                showTools = false,
+                drawerCurrentOpen = false,
+                drawerTargetOpen = false,
+                pendingDrawerOpen = false,
+                showSettings = false,
+                showAppearanceSheet = false,
+                hasFullImage = false
+            )
+        )
+    }
+
+    @Test fun `resolveStableEdgeInsetPx protects against ROM zero collapse while allowing real inset shrink`() {
+        // 正常状态：使用实时 non-zero bar 高度，并与 cutout 取大值
+        assertEquals(100, resolveStableEdgeInsetPx(cutoutPx = 100, barRawPx = 88, latchedBarPx = 88))
+        assertEquals(132, resolveStableEdgeInsetPx(cutoutPx = 0, barRawPx = 132, latchedBarPx = 132))
+        // ROM 隐藏系统栏时异常将 ignoringVisibility 归零：回退到锁存高度，保持 0px 位移
+        assertEquals(100, resolveStableEdgeInsetPx(cutoutPx = 0, barRawPx = 0, latchedBarPx = 100))
+        assertEquals(132, resolveStableEdgeInsetPx(cutoutPx = 0, barRawPx = 0, latchedBarPx = 132))
+        // 三键导航 (132px) 切换为手势导航 (66px)：实时非零新值应覆盖旧锁存，不得永久卡死在 132px
+        assertEquals(66, resolveStableEdgeInsetPx(cutoutPx = 0, barRawPx = 66, latchedBarPx = 132))
+        // 横屏挖孔侧（无导航栏，仅有左/右 cutout=100px）：直接保护挖孔区
+        assertEquals(100, resolveStableEdgeInsetPx(cutoutPx = 100, barRawPx = 0, latchedBarPx = 0))
+        // 负值边界兜底
+        assertEquals(0, resolveStableEdgeInsetPx(cutoutPx = -5, barRawPx = 0, latchedBarPx = -10))
+    }
+
+    @Test fun `one settings group stays open and sync header follows collapsed groups`() {
+        assertEquals(5, SettingsGroup.SYNC.headerIndex)
+        assertEquals(SettingsGroup.SYNC, SettingsGroup.SYNC.toggle(SettingsGroup.APPEARANCE))
+        assertEquals(null, SettingsGroup.SYNC.toggle(SettingsGroup.SYNC))
+        assertEquals(SettingsGroup.TYPE, SettingsGroup.TYPE.toggle(null))
+        assertTrue(AppIconToken.entries.contains(AppIconToken.HELP))
+        assertFalse(AppIconToken.HELP.supportsActiveMotion())
+    }
+
+    @Test fun `1_5_0 reader sheets prevent immersive bar hide and new icons stay static`() {
+        assertFalse(
+            shouldHideReaderSystemBars(
+                immersiveMode = true, showTools = false, drawerCurrentOpen = false, drawerTargetOpen = false,
+                pendingDrawerOpen = false, showSettings = false, showAppearanceSheet = false, hasFullImage = false,
+                showSearchSheet = true
+            )
+        )
+        assertFalse(
+            shouldHideReaderSystemBars(
+                immersiveMode = true, showTools = false, drawerCurrentOpen = false, drawerTargetOpen = false,
+                pendingDrawerOpen = false, showSettings = false, showAppearanceSheet = false, hasFullImage = false,
+                showAnnotationSheet = true
+            )
+        )
+        assertFalse(
+            shouldHideReaderSystemBars(
+                immersiveMode = true, showTools = false, drawerCurrentOpen = false, drawerTargetOpen = false,
+                pendingDrawerOpen = false, showSettings = false, showAppearanceSheet = false, hasFullImage = false,
+                showTtsSheet = true
+            )
+        )
+        listOf(
+            AppIconToken.BOOKMARK, AppIconToken.BOOKMARK_FILLED, AppIconToken.HEADPHONES,
+            AppIconToken.PAUSE, AppIconToken.TIMER, AppIconToken.BRIGHTNESS,
+            AppIconToken.PIN, AppIconToken.FOLDER_PLUS, AppIconToken.CHECKLIST,
+            AppIconToken.SHARE, AppIconToken.EDIT_NOTE, AppIconToken.EPUB
+        ).forEach { token ->
+            assertFalse("${token.name} should stay static", token.supportsActiveMotion())
+        }
+    }
 }

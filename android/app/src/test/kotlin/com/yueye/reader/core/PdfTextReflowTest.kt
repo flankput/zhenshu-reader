@@ -186,4 +186,78 @@ class PdfTextReflowTest {
         assertEquals("注意！[注1] *星号* _下划线_ `代码` > 引用 #标签", text)
         assertFalse(text.contains("\\"))
     }
+
+    @Test fun `attaches leading pure-image page and pre-heading images to target chapter top without losing mid or tail images`() {
+        val page1 = PdfPageInput(
+            pageNumber = 1,
+            pageWidth = 595f,
+            pageHeight = 842f,
+            lines = emptyList(),
+            images = listOf(image("pdf-images/lead.jpg", yTop = 80f, height = 300f))
+        )
+        val page2 = PdfPageInput(
+            pageNumber = 2,
+            pageWidth = 595f,
+            pageHeight = 842f,
+            lines = listOf(
+                line("第 1 章 · 初雪", x = 72f, yTop = 80f, width = 120f),
+                line("第一章正文第一段。", x = 72f, yTop = 130f, width = 200f),
+                line("第一章正文第二段。", x = 72f, yTop = 420f, width = 200f)
+            ),
+            images = listOf(image("pdf-images/mid.jpg", yTop = 180f, height = 200f))
+        )
+        val page3 = PdfPageInput(
+            pageNumber = 3,
+            pageWidth = 595f,
+            pageHeight = 842f,
+            lines = emptyList(),
+            images = listOf(image("pdf-images/pre2-pure.jpg", yTop = 80f, height = 300f))
+        )
+        val page4 = PdfPageInput(
+            pageNumber = 4,
+            pageWidth = 595f,
+            pageHeight = 842f,
+            lines = listOf(
+                line("第 2 章：林间、渡口", x = 72f, yTop = 360f, width = 160f),
+                line("第二章正文内容。", x = 72f, yTop = 400f, width = 200f)
+            ),
+            images = listOf(image("pdf-images/pre2-samepage.jpg", yTop = 80f, height = 220f))
+        )
+        val page5 = PdfPageInput(
+            pageNumber = 5,
+            pageWidth = 595f,
+            pageHeight = 842f,
+            lines = listOf(
+                line("第 3 章 归途", x = 72f, yTop = 80f, width = 120f),
+                line("第三章正文内容。", x = 72f, yTop = 120f, width = 200f)
+            ),
+            images = listOf(image("pdf-images/tail.jpg", yTop = 200f, height = 200f))
+        )
+
+        val chapters = PdfTextReflow.reflowDocument(listOf(page1, page2, page3, page4, page5), "云山图志")
+        assertEquals(listOf("第 1 章 · 初雪", "第 2 章：林间、渡口", "第 3 章 归途"), chapters.map { it.title })
+
+        val ch1Images = chapters[0].blocks.filterIsInstance<BookParser.StructuredBlock.Image>().map { it.path }
+        assertEquals(listOf("pdf-images/lead.jpg", "pdf-images/mid.jpg"), ch1Images)
+        assertTrue(chapters[0].blocks.first() is BookParser.StructuredBlock.Image)
+
+        val ch2Images = chapters[1].blocks.filterIsInstance<BookParser.StructuredBlock.Image>().map { it.path }
+        assertEquals(listOf("pdf-images/pre2-pure.jpg", "pdf-images/pre2-samepage.jpg"), ch2Images)
+        assertTrue(chapters[1].blocks[0] is BookParser.StructuredBlock.Image)
+        assertTrue(chapters[1].blocks[1] is BookParser.StructuredBlock.Image)
+
+        val ch3Images = chapters[2].blocks.filterIsInstance<BookParser.StructuredBlock.Image>().map { it.path }
+        assertEquals(listOf("pdf-images/tail.jpg"), ch3Images)
+    }
+
+    @Test fun `pure-image pdf without headings retains all images in single fallback chapter`() {
+        val pages = listOf(
+            PdfPageInput(1, 595f, 842f, emptyList(), listOf(image("pdf-images/p1.jpg", 80f))),
+            PdfPageInput(2, 595f, 842f, emptyList(), listOf(image("pdf-images/p2.jpg", 80f)))
+        )
+        val chapters = PdfTextReflow.reflowDocument(pages, "纯图绘本")
+        assertEquals(1, chapters.size)
+        assertEquals("纯图绘本", chapters[0].title)
+        assertEquals(2, chapters[0].blocks.filterIsInstance<BookParser.StructuredBlock.Image>().size)
+    }
 }

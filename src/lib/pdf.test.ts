@@ -1,9 +1,45 @@
 import fixtureText from '../test/fixtures/pdf-chapters.html?raw';
-import { describe, expect, it } from 'vitest';
-import { assemblePdfMarkdown, decodePdfImagePage, isPdfChapterHeading, pdfImageRef, pdfImageToCanvas } from './pdf';
+import { describe, expect, it, vi } from 'vitest';
+import { assemblePdfMarkdown, decodePdfImagePage, extractPdfBook, isPdfChapterHeading, pdfImageRef, pdfImageToCanvas } from './pdf';
 import { splitChapters } from './chapters';
 
 describe('PDF extraction helpers', () => {
+  it('orders illustrations using the six flat transform arguments emitted by PDF.js', async () => {
+    const page = {
+      getViewport: () => ({ width: 600, height: 800 }),
+      getTextContent: async () => ({ items: [
+        { str: '插图上方的一整段正文内容。', transform: [12, 0, 0, 12, 40, 700], width: 180 },
+        { str: '插图下方的另一段正文内容。', transform: [12, 0, 0, 12, 40, 200], width: 180 },
+      ] }),
+      getOperatorList: async () => ({
+        fnArray: [12, 86],
+        argsArray: [[200, 0, 0, 100, 40, 400], [{ width: 100, height: 50, bitmap: {} }]],
+      }),
+      cleanup: vi.fn(),
+    };
+    const pdf = { numPages: 1, getPage: async () => page, getMetadata: async () => ({ info: {} }) };
+    vi.doMock('pdfjs-dist', () => ({
+      GlobalWorkerOptions: {},
+      OPS: { transform: 12, paintInlineImageXObject: 86 },
+      getDocument: () => ({ promise: Promise.resolve(pdf), destroy: vi.fn() }),
+    }));
+    vi.doMock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: 'test-worker' }));
+    vi.stubGlobal('Worker', class { terminate() {} });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => callback(new Blob(['png'])));
+    const images = await import('./imageStore');
+    vi.spyOn(images, 'savePdfImages').mockResolvedValue(undefined);
+    try {
+      const { content } = await extractPdfBook(new ArrayBuffer(1), 'test.pdf', 'test');
+      expect(content).toMatch(/插图上方[\s\S]*pdf-image:[\s\S]*插图下方/);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      vi.doUnmock('pdfjs-dist');
+      vi.doUnmock('pdfjs-dist/build/pdf.worker.min.mjs?url');
+    }
+  });
+
   it('keeps text and embedded images in drawing order', () => {
     const markdown = assemblePdfMarkdown([
       { kind: 'text', text: '第一章 起点' },

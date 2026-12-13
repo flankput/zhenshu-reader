@@ -25,14 +25,18 @@ class BookParserTest {
         assertEquals("整本", p.chapters.single().title)
     }
 
-    @Test fun `markdown only h1 h2 and extracts safe local images`() {
-        val file = File(temp.root, "book.md").apply { writeText("# 书名\n### 不拆\n![图](images/1.jpg)\n<img alt=\"二\" src='images/二.png'>\n[远](https://x/y.jpg)\n## 下一章\n内容") }
+    @Test fun `markdown only h1 h2 split chapters while h3 and list become subheading and list item`() {
+        val file = File(temp.root, "book.md").apply { writeText("# 书名\n序言正文\n### 不拆\n- 列表一\n![图](images/1.jpg)\n<img alt=\"二\" src='images/二.png'>\n[远](https://x/y.jpg)\n## 下一章\n内容") }
         val p = BookParser.parse(file.inputStream(), file.name, "书", temp.root)
         assertEquals(2, p.chapters.size)
         assertEquals(setOf("images/1.jpg", "images/二.png"), p.images)
         assertEquals(2, p.blocks.count { it.kind == BlockKind.IMAGE })
+        assertEquals(1, p.blocks.count { it.kind == BlockKind.SUBHEADING })
+        assertEquals(1, p.blocks.count { it.kind == BlockKind.LIST_ITEM })
         val headings = p.blocks.filter { it.kind == BlockKind.HEADING }.map { BookParser.readBlock(File(temp.root, "source.txt"), it) }
         assertEquals(listOf("书名", "下一章"), headings)
+        val sub = p.blocks.first { it.kind == BlockKind.SUBHEADING }
+        assertEquals("不拆", BookParser.readBlock(File(temp.root, "source.txt"), sub))
     }
 
     @Test fun `image path rejects traversal remote and absolute`() {
@@ -163,8 +167,8 @@ class BookParserTest {
         assertEquals(beLong, parsedBe.blocks.joinToString("") { BookParser.readBlock(File(temp.root, "source.txt"), it) })
     }
 
-    @Test fun `writeStructured writes unescaped paragraphs images and single chapter titles at index version 4`() {
-        assertEquals(4, BookParser.INDEX_VERSION)
+    @Test fun `writeStructured writes unescaped paragraphs images and single chapter titles at index version 6`() {
+        assertEquals(6, BookParser.INDEX_VERSION)
         val dir = temp.newFolder("structured")
         val specs = listOf(
             BookParser.StructuredChapter(

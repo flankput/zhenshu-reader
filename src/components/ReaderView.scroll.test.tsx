@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ReaderView } from './ReaderView';
-import type { Book, ReadingSettings } from '../types';
+import { DEFAULT_READING_SETTINGS, type Book, type ReadingSettings } from '../types';
 
-const settings: ReadingSettings = { theme: 'day', fontSize: 20, lineHeight: 1.75, keepAwake: false, readerMode: 'paginated' };
+const settings: ReadingSettings = { ...DEFAULT_READING_SETTINGS, fontSize: 20, lineHeight: 1.75 };
 function makeBook(): Book {
   return { id: 'scroll-book', title: '滚动测试', author: '本地', format: 'txt', source: 'drive', content: Array.from({ length: 18 }, (_, index) => `第 ${index + 1} 章\n正文 ${index + 1}`).join('\n\n'), progress: 0, currentChapter: 1, addedAt: 0 };
 }

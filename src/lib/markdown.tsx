@@ -38,7 +38,7 @@ export function unescapeMarkdown(text: string): string {
 }
 
 function inline(text: string, onImage: (image: ReaderImage) => void, onImageError: (src: string) => void, retryKey: number): ReactNode[] {
-  const token = /(\\[\\`*_\[\]<>!#]|!\[[^\]]*\]\([^\s)]+\)|<img\b[^>]*>|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/gi;
+  const token = /(\\[\\`*_\[\]<>!#~]|!\[[^\]]*\]\([^\s)]+\)|<img\b[^>]*>|`[^`]+`|~~[^~]+~~|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/gi;
   const nodes: ReactNode[] = [];
   let cursor = 0;
   for (const match of text.matchAll(token)) {
@@ -55,6 +55,7 @@ function inline(text: string, onImage: (image: ReaderImage) => void, onImageErro
         </button>);
       }
     } else if (value.startsWith('`')) nodes.push(<code key={index}>{value.slice(1, -1)}</code>);
+    else if (value.startsWith('~~')) nodes.push(<del key={index}>{unescapeMarkdown(value.slice(2, -2))}</del>);
     else if (value.startsWith('**')) nodes.push(<strong key={index}>{unescapeMarkdown(value.slice(2, -2))}</strong>);
     else if (value.startsWith('*')) nodes.push(<em key={index}>{unescapeMarkdown(value.slice(1, -1))}</em>);
     else {
@@ -86,9 +87,29 @@ export function Markdown({ content, onImage, onImageError, retryKey = 0 }: {
   const lines = content.replace(/\r\n?/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
   let paragraph: string[] = [];
+  let listItems: { ordered: boolean; items: string[] } | null = null;
+  const flushList = () => {
+    if (!listItems) return;
+    const Tag = listItems.ordered ? 'ol' : 'ul';
+    blocks.push(
+      <Tag key={`l-${blocks.length}`} className="reader-md-list">
+        {listItems.items.map((item, idx) => <li key={idx}>{inline(item, onImage, onImageError, retryKey)}</li>)}
+      </Tag>
+    );
+    listItems = null;
+  };
   const flush = () => {
+    flushList();
     if (!paragraph.length) return;
-    blocks.push(<p key={`p-${blocks.length}`}>{inline(paragraph.join(''), onImage, onImageError, retryKey)}</p>);
+    const joined = paragraph.join('');
+    const trimmed = joined.trimStart();
+    const isImageOnly = /^(!\[[^\]]*\]\([^)]+\)|<img\b[^>]*>)$/i.test(trimmed);
+    const hasPreIndent = joined.startsWith('\u3000') || joined.startsWith('  ') || /^[「“]/.test(trimmed);
+    blocks.push(
+      <p key={`p-${blocks.length}`} className={isImageOnly || hasPreIndent ? 'no-indent' : undefined}>
+        {inline(joined, onImage, onImageError, retryKey)}
+      </p>
+    );
     paragraph = [];
   };
   for (const line of lines) {
@@ -97,6 +118,21 @@ export function Markdown({ content, onImage, onImageError, retryKey = 0 }: {
     if (heading) { flush(); blocks.push(<h3 key={`h-${blocks.length}`}>{inline(heading[2], onImage, onImageError, retryKey)}</h3>); continue; }
     if (/^\s*([-*_])\1{2,}\s*$/.test(line)) { flush(); blocks.push(<hr key={`hr-${blocks.length}`} />); continue; }
     if (/^\s*>\s?/.test(line)) { flush(); blocks.push(<blockquote key={`q-${blocks.length}`}>{inline(line.replace(/^\s*>\s?/, ''), onImage, onImageError, retryKey)}</blockquote>); continue; }
+    const ulMatch = /^\s*[-*+]\s+(.+)$/.exec(line);
+    if (ulMatch) {
+      if (paragraph.length) flush();
+      if (!listItems || listItems.ordered) { flushList(); listItems = { ordered: false, items: [] }; }
+      listItems.items.push(ulMatch[1]);
+      continue;
+    }
+    const olMatch = /^\s*\d+[.、]\s+(.+)$/.exec(line);
+    if (olMatch) {
+      if (paragraph.length) flush();
+      if (!listItems || !listItems.ordered) { flushList(); listItems = { ordered: true, items: [] }; }
+      listItems.items.push(olMatch[1]);
+      continue;
+    }
+    flushList();
     // Standalone HTML image tags are supported; attributes must stay on one line.
     if (/^\s*<img\b/i.test(line)) {
       flush();

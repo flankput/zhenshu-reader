@@ -30,10 +30,10 @@ object PdfPages {
     }
 
     private val chineseChapterLine = Regex(
-        """^(第\s*[0-9零〇一二三四五六七八九十百千万两]+\s*[章回卷篇节])(?:\s+([^\r\n]{0,34}))?$"""
+        """^(第\s*[0-9零〇一二三四五六七八九十百千万两]+\s*[章回卷篇节])(?:(?:\s*[·•・:：\-—、.]\s*|\s+)([^\r\n]{0,34}))?$"""
     )
     private val specialChapterLine = Regex(
-        """^(序章|序言|楔子|引子|尾声|后记|番外)(?:\s+([^\r\n]{0,34}))?$"""
+        """^(序章|序言|楔子|引子|尾声|后记|番外)(?:(?:\s*[·•・:：\-—、.]\s*|\s+)([^\r\n]{0,34}))?$"""
     )
     private val englishChapterLine = Regex(
         """^(Chapter\s+[0-9IVXLCDM]+)(?:(?:\s*[:：.\-—]\s*|\s+)([^\r\n]{0,34}))?$""",
@@ -42,7 +42,7 @@ object PdfPages {
     private val bodyMarker = Regex(
         """^(?:正文|插图|图片|开始|结束|之前|之后|续|续表|待续|本章正文|本章开始|本章结束).*$"""
     )
-    private const val FORBIDDEN_SUBTITLE_PUNCT = "，,。.；;：:！!？?…"
+    private const val FORBIDDEN_SUBTITLE_PUNCT = "，,。.；;！!？?…"
 
     fun isStandaloneChapter(line: String): Boolean {
         val trimmed = line.trim()

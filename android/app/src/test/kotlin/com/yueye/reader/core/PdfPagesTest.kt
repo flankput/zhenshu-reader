@@ -134,6 +134,10 @@ class PdfPagesTest {
         assertTrue(PdfPages.isStandaloneChapter("番外 远行"))
         assertTrue(PdfPages.isStandaloneChapter("Chapter 12: A New Road"))
         assertTrue(PdfPages.isStandaloneChapter("Chapter IV"))
+        assertTrue(PdfPages.isStandaloneChapter("第 123 章 · 副标题"))
+        assertTrue(PdfPages.isStandaloneChapter("第123章·副标题"))
+        assertTrue(PdfPages.isStandaloneChapter("第 2 章：A、B"))
+        assertTrue(PdfPages.isStandaloneChapter("序章 · 黎明前"))
         // Bug regression: groupValues[2] subtitle must reject punctuation and body markers
         assertFalse(PdfPages.isStandaloneChapter("第17章 正文开始"))
         assertFalse(PdfPages.isStandaloneChapter("第17章 插图说明"))

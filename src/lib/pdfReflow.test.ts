@@ -128,4 +128,79 @@ describe('pdfReflow', () => {
       { kind: 'paragraph', text: '插图后段落。' },
     ]);
   });
+
+  it('strips leading TOC entries and empty chapters from reflowed PDF blocks', () => {
+    const blocks = reflowPdfPages([
+      {
+        pageNumber: 1,
+        pageWidth: 595,
+        pageHeight: 842,
+        lines: [
+          makeLine('章节目录', 80, { width: 80 }),
+          makeLine('第 1 章 晨雾', 110, { width: 100 }),
+          makeLine('第 2 章 渡口', 130, { width: 100 }),
+        ],
+        images: [],
+      },
+      {
+        pageNumber: 2,
+        pageWidth: 595,
+        pageHeight: 842,
+        lines: [
+          makeLine('第 1 章 晨雾', 80, { width: 100 }),
+          makeLine('第一章正文内容。', 110, { width: 200 }),
+          makeLine('第 2 章 渡口', 150, { width: 100 }),
+          makeLine('第二章正文内容。', 180, { width: 200 }),
+        ],
+        images: [],
+      },
+    ]);
+    expect(blocks.filter((b) => b.kind === 'heading').map((b) => b.text)).toEqual(['第 1 章 晨雾', '第 2 章 渡口']);
+  });
+
+  it('supports extended chapter separators and attaches leading/pre-heading images', () => {
+    expect(isPdfChapterHeading('第 123 章 · 副标题')).toBe(true);
+    expect(isPdfChapterHeading('第123章·副标题')).toBe(true);
+    expect(isPdfChapterHeading('第 2 章：A、B')).toBe(true);
+    expect(isPdfChapterHeading('第 2 章：这是一句包含逗号的正文，不应切章')).toBe(false);
+
+    const blocks = reflowPdfPages([
+      {
+        pageNumber: 1,
+        pageWidth: 595,
+        pageHeight: 842,
+        lines: [],
+        images: [{ name: 'lead', width: 400, height: 300, x: 80, yTop: 80, yBottom: 380, displayWidth: 300, displayHeight: 220, pageWidth: 595, pageHeight: 842 }],
+      },
+      {
+        pageNumber: 2,
+        pageWidth: 595,
+        pageHeight: 842,
+        lines: [
+          makeLine('第 1 章 · 初雪', 80, { width: 120 }),
+          makeLine('第一章正文。', 120, { width: 200 }),
+        ],
+        images: [],
+      },
+      {
+        pageNumber: 3,
+        pageWidth: 595,
+        pageHeight: 842,
+        lines: [
+          makeLine('第 2 章：林间、渡口', 360, { width: 160 }),
+          makeLine('第二章正文。', 400, { width: 200 }),
+        ],
+        images: [{ name: 'pre2', width: 400, height: 240, x: 80, yTop: 80, yBottom: 320, displayWidth: 300, displayHeight: 200, pageWidth: 595, pageHeight: 842 }],
+      },
+    ]);
+
+    expect(blocks).toEqual([
+      { kind: 'heading', text: '第 1 章 · 初雪' },
+      { kind: 'image', name: 'lead', width: 400, height: 300, pageIndex: 0 },
+      { kind: 'paragraph', text: '第一章正文。' },
+      { kind: 'heading', text: '第 2 章：林间、渡口' },
+      { kind: 'image', name: 'pre2', width: 400, height: 240, pageIndex: 2 },
+      { kind: 'paragraph', text: '第二章正文。' },
+    ]);
+  });
 });

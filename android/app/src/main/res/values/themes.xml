@@ -1,8 +1,15 @@
 <resources>
     <style name="Theme.Yueye" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#FFFFFF</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:colorAccent">#356859</item>
+        <item name="android:colorAccent">#111111</item>
+    </style>
+
+    <style name="Theme.Yueye.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_book_spine</item>
+        <item name="postSplashScreenTheme">@style/Theme.Yueye</item>
     </style>
 </resources>
