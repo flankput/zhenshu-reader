@@ -46,8 +46,11 @@ try {
         if ($pkgText -match '"version"\s*:\s*"([^"]+)"') { $webVersion = $Matches[1] }
     }
 
-    # 收集 git ls-files 中的纯净文件
-    $tracked = git ls-files
+    # 收集 git ls-files 中的纯净文件（禁用八进制转义以便正确处理中文文件名）
+    $prevOutEnc = [Console]::OutputEncoding
+    [Console]::OutputEncoding = $utf8NoBom
+    $tracked = git -c core.quotePath=false ls-files
+    [Console]::OutputEncoding = $prevOutEnc
     $maxFileBytes = 2MB
     $bundleFiles = New-Object System.Collections.Generic.List[string]
 
